@@ -86,6 +86,9 @@ async function readDocument(root,rel){
   const file=await resolveIn(root,rel,{allowRoot:false})
   const ext=path.extname(rel).toLowerCase()
   const bytes=await readSmall(file,48*1024*1024)
+  return documentBytes(bytes,ext)
+}
+async function documentBytes(bytes,ext){
   let text=''
   if(isText(ext)) text=decode(bytes)
   else if(['.docx','.xlsx','.pptx','.docm','.xlsm','.pptm'].includes(ext))text=extractOffice(bytes,ext)
@@ -100,4 +103,4 @@ async function readDocument(root,rel){
   }else throw Error('当前文件没有可提取的文本')
   return {text:text.slice(0,2000000),truncated:text.length>2000000}
 }
-module.exports={decode,readDocument,fillTemplate,extractOffice,safeZip,isText}
+module.exports={decode,readDocument,documentBytes,fillTemplate,extractOffice,safeZip,isText}

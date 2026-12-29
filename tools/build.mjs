@@ -9,15 +9,19 @@ const out=path.join(root,'build')
 await fs.mkdir(out,{recursive:true})
 for(const f of await fs.readdir(out,{withFileTypes:true}))if(f.isFile()&&/^([a-zA-Z0-9._-]+-[A-Z0-9]{8}|app)\.(js|css)$/.test(f.name))await fs.unlink(path.join(out,f.name))
 const common={bundle:true,logLevel:'warning',legalComments:'eof'}
-const render=await build({...common,entryPoints:['ui/app.jsx'],outdir:out,splitting:true,format:'esm',platform:'browser',target:'chrome135',minify:true,
+const render=await build({...common,entryPoints:['ui/app.jsx','ui/workbook-worker.mjs'],outdir:out,splitting:true,format:'esm',platform:'browser',target:'chrome135',minify:true,
   jsx:'automatic',loader:{'.png':'dataurl','.svg':'dataurl','.gif':'dataurl'},define:{'process.env.NODE_ENV':'"production"','global':'globalThis'},metafile:true})
 const main=await build({...common,entryPoints:['core/main.cjs','core/preload.cjs','core/mcp.cjs'],platform:'node',format:'cjs',target:'node22',external:['electron'],outdir:out,outExtension:{'.js':'.cjs'},metafile:true})
 await fs.copyFile('ui/index.html',path.join(out,'index.html'))
+await fs.copyFile('core/office.ps1',path.join(out,'office.ps1'))
 const pdf=path.join(root,'node_modules','pdfjs-dist')
 for(const dir of ['standard_fonts','cmaps']){
   await fs.mkdir(path.join(out,dir),{recursive:true})
   for(const n of await fs.readdir(path.join(pdf,dir)))await fs.copyFile(path.join(pdf,dir,n),path.join(out,dir,n))
 }
+await fs.mkdir(path.join(out,'wasm'),{recursive:true})
+for(const n of await fs.readdir(path.join(pdf,'wasm')))if(/^(LICENSE|.*_nowasm_fallback\.js$)/.test(n))
+  await fs.copyFile(path.join(pdf,'wasm',n),path.join(out,'wasm',n))
 await fs.copyFile(path.join(pdf,'build','pdf.worker.min.mjs'),path.join(out,'pdf.worker.min.mjs'))
 const icons=[]
 for(const size of [16,24,32,48,64,128,256]){

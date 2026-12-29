@@ -3,59 +3,61 @@ import {useApp,Btn,Icon,Badge,Modal,Msg,Blank,Loader,PathLink,useLoad,basename,e
 import {Markdown} from './resources'
 import {MapPanel} from './map'
 import {readGeometry,raster,rasterCanvas} from './spatial'
-async function getPDF(path,call){
-  const lib=await import('pdfjs-dist/build/pdf.mjs')
-  lib.GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.min.mjs',document.baseURI).href
-  const data=new Uint8Array(await call('binary',{path,limit:128*1024*1024}))
-  return lib.getDocument({data,isEvalSupported:false,useSystemFonts:true,useWasm:false,enableXfa:false,
-    cMapUrl:new URL('./cmaps/',document.baseURI).href,cMapPacked:true,
-    standardFontDataUrl:new URL('./standard_fonts/',document.baseURI).href}).promise
-}
+import {Pdf,pdfTextFromBytes} from './pdf-viewer'
+import {Word} from './word'
+import {Workbook} from './workbook'
+import './document-preview.css'
 export async function pdfText(path,call){
-  const doc=await getPDF(path,call)
-  try{
-    const list=[]
-    for(let i=1;i<=Math.min(150,doc.numPages);i++){
-      const page=await doc.getPage(i),s=await page.getTextContent()
-      list.push(s.items.map(it=>(it.str||'')+(it.hasEOL?'\n':'')).join(''))
-    }
-    return list.join('\n\n')
-  }finally{await doc.loadingTask.destroy()}
+  return pdfTextFromBytes(await call('binary',{path,limit:128*1024*1024}))
 }
-function Pdf({path}){
+function PlainDocument({path,reference}){
   const {call}=useApp()
-  const [doc,load]=useState(null),[index,turn]=useState(1),[error,fail]=useState(''),[scale,zoom]=useState(1),[txt,text]=useState('')
-  const c=useRef()
-  useEffect(()=>{
-    let dead=false,pdf
-    getPDF(path,call).then(d=>{pdf=d;if(dead)d.loadingTask.destroy().catch(()=>{});else load(d)},e=>fail(e.message))
-    return ()=>{dead=true;pdf?.loadingTask.destroy().catch(()=>{})}
-  },[path])
-  useEffect(()=>{
-    if(!doc||!c.current)return
-    let stopped=false,render
-    doc.getPage(index).then(async page=>{
-      if(stopped)return
-      const vp=page.getViewport({scale:1})
-      const viewport=page.getViewport({scale:Math.min(2.5,Math.max(.15,950/vp.width))*scale})
-      const canvas=c.current
-      canvas.width=viewport.width;canvas.height=viewport.height
-      render=page.render({canvas,viewport})
-      await render.promise
-      const data=await page.getTextContent()
-      if(!stopped)text(data.items.map(it=>(it.str||'')+(it.hasEOL?'\n':'')).join(''))
-    }).catch(e=>{if(!stopped)fail(e.message)})
-    return ()=>{stopped=true;render?.cancel()}
-  },[doc,index,scale])
+  const {data,loading,error}=useLoad(()=>call('doc',{path,ref:reference}),[path,reference?.rev])
+  if(loading)return <Loader/>
   if(error)return <Msg tone="warning">{error}</Msg>
-  return !doc?<Loader/>:<div className="pdf-view">
-    <div className="row toolbar"><Btn icon="ChevronLeft" small title="上一页" disabled={index<=1} onClick={()=>turn(index-1)}/>
-      <input type="number" aria-label="页码" min={1} max={doc.numPages} value={index} onChange={e=>turn(Math.max(1,Math.min(doc.numPages,Number(e.target.value))))}/>
-      <span>/ {doc.numPages}</span><Btn icon="ChevronRight" title="下一页" small disabled={index>=doc.numPages} onClick={()=>turn(index+1)}/>
-      <Btn icon="Minus" small title="缩小" onClick={()=>zoom(Math.max(.4,scale-.2))}/><Btn icon="Plus" small title="放大" onClick={()=>zoom(Math.min(2,scale+.2))}/>
-      <Btn small icon="Copy" onClick={()=>call('clipboard',{text:txt})} disabled={!txt.trim()}>{txt.trim()?'复制本页文字':'无文字层'}</Btn>
+  return <div className="flow">{data.truncated&&<Msg tone="warning">正文仅显示前 200 万字符。</Msg>}
+    {ext(path)==='md'?<Markdown text={data.text}/>:<pre className="plain">{data.text||'没有提取到文字内容'}</pre>}
+  </div>
+}
+function PrintLayout({path,reference}){
+  const {call,exp}=useApp()
+  const {data,loading,error}=useLoad(()=>call('officePdf',{path,ref:reference}),[path,reference?.rev])
+  if(loading)return <Loader text="本机 Office 正在生成打印版式，请稍候…"/>
+  if(error)return <Msg tone="warning">{error}</Msg>
+  return <div className="print-layout"><div className="row spread">
+    <small>本机 Office 输出 · 采用原件的打印设置</small>
+    <Btn small icon="Download" onClick={()=>exp('printed',{name:basename(path).replace(/\.[^.]+$/,'')+'_打印版',bytes:data})}>导出 PDF</Btn>
+  </div><Pdf path={path} bytes={data}/></div>
+}
+function Formatted({path,reference,type}){
+  const {call}=useApp()
+  const {data,loading,error}=useLoad(()=>call('binary',{path,ref:reference,limit:128*1024*1024}),[path,reference?.rev])
+  if(loading)return <Loader/>
+  if(error)return <Msg tone="warning">{error}</Msg>
+  if(type==='pdf')return <Pdf path={path} bytes={data}/>
+  if(type.startsWith('xls'))return <Workbook path={path} bytes={data}/>
+  return <Word bytes={data} fallback={<PlainDocument path={path} reference={reference}/>}/>
+}
+const officePattern=/^(doc[xm]?|xlsx?|xlsm|ppt[xm]?|wps)$/
+const printPattern=/^(docx?|xlsx?|pptx?)$/
+function Office({path,reference,type}){
+  const {ask}=useApp()
+  const rich=/^(doc[xm]|xls[xm])$/.test(type)
+  const [mode,setMode]=useState(rich?'rich':'text')
+  const printed=printPattern.test(type)
+  function print(){
+    if(mode==='print')return
+    ask({title:'使用本机 Office 生成打印版式？',body:'木录会将临时副本交给本机 Office，以只读方式生成 PDF。请仅对来源可信的文件使用，处理完成后会清理副本。',action:'生成原版式',onConfirm:()=>setMode('print')})
+  }
+  return <div className="office-view">
+    <div className="doc-tabs row wrap gap6">
+      {rich&&<Btn small icon={type.startsWith('xls')?'Table2':'FileText'} kind={mode==='rich'?'soft':'ghost'} onClick={()=>setMode('rich')}>{type.startsWith('xls')?'工作表':'文档排版'}</Btn>}
+      {printed&&<Btn small icon="Printer" kind={mode==='print'?'soft':'ghost'} onClick={print}>Office 原版式</Btn>}
+      <Btn small icon="AlignLeft" kind={mode==='text'?'soft':'ghost'} onClick={()=>setMode('text')}>正文</Btn>
+      <span className="grow"/>
+      {mode!=='print'&&<small>{!printed?'内置预览不执行宏，完整格式请在原应用中查看':rich?(type.startsWith('xls')?'使用文件保存的公式结果，图表可切换至原版式':'内置排版，分页以 Office 原版式为准'):'查看完整格式可使用本机 Office 原版式'}</small>}
     </div>
-    <div className="pdf-scroll"><canvas ref={c}/></div>
+    {mode==='print'?<PrintLayout path={path} reference={reference}/>:mode==='rich'?<Formatted path={path} reference={reference} type={type}/>:<PlainDocument path={path} reference={reference}/>}
   </div>
 }
 function Model({path,format}){
@@ -128,13 +130,13 @@ async function dxfData(bytes){
   const dd=Math.max(x1-x0,y1-y0,1)*.05
   return {shapes,box:[x0-dd,y0-dd,x1-x0+dd*2,y1-y0+dd*2].join(' ')}
 }
-function PreviewBody({path,format:e}){
+function PreviewBody({path,format:e,reference}){
   const {call}=useApp()
   const [zoom,z]=useState(1)
   const {data:d,loading,error}=useLoad(async()=>{
     if(/^(jpg|jpeg|webp|bmp|gif|png|mp4|webm|ogg|wav|mp3|m4a)$/.test(e)){
       const mime=({jpg:'image/jpeg',mp4:'video/mp4',webm:'video/webm',ogg:'audio/ogg',wav:'audio/wav',mp3:'audio/mpeg',m4a:'audio/mp4'})[e]||'image/'+e
-      const url=URL.createObjectURL(new Blob([await call('binary',{path,limit:128*1024*1024})],{type:mime}))
+      const url=URL.createObjectURL(new Blob([await call('binary',{path,ref:reference,limit:128*1024*1024})],{type:mime}))
       return {url,mime}
     }
     if(e==='psd'){
@@ -173,15 +175,30 @@ function PreviewBody({path,format:e}){
   </div>
   if(e==='dwg')return d.thumb?<><small>显示 Windows 提供的缩略图，查看完整图纸请使用系统程序。</small><img src={d.thumb}/></>:<Msg>系统没有提供 DWG 缩略图，可使用已安装的 CAD 软件打开。</Msg>
   if(e==='md')return <Markdown text={d.text}/>
-  return <div className="flow">{/^(doc|docx|docm|wps|xlsx|xlsm|pptx|pptm)$/.test(e)&&<Msg>当前为正文提取，表格、图片和排版请在原应用中查看。</Msg>}
+  return <div className="flow">
     {d.truncated&&<Msg tone="warning">预览超过 200 万字符，已截断。</Msg>}<pre className="plain">{d.text||'没有提取到文字内容'}</pre></div>
 }
-export function Preview({path}){
-  const {call,close}=useApp()
-  const e=ext(path)
-  const {data}=useLoad(()=>call('stats',{paths:[path]}),[path])
-  return <Modal title={basename(path)} subtitle={path} width={1020} className="file-preview"
-    footer={<><span className="muted grow">{size(data?.[0]?.size)} · {time(data?.[0]?.mtime,true)}</span><Btn icon="FolderOpen" onClick={()=>call('open',{path,reveal:true})}>所在目录</Btn><Btn icon="ExternalLink" kind="primary" onClick={()=>call('open',{path})}>系统打开</Btn></>}>
-    {e==='pdf'?<Pdf path={path}/>:['obj','stl','fbx'].includes(e)?<Model path={path} format={e}/>:<PreviewBody path={path} format={e}/>}
+export function Preview({path,revision}){
+  const {call,exp,fileHistory,db}=useApp()
+  const e=ext(path),historical=!!revision,office=officePattern.test(e)
+  const [expand,setExpand]=useState(false),[reload,refresh]=useState(0)
+  const working=historical?null:db.rows.find(r=>r.kind==='fileRevision'&&r.path===path)
+  const stamp=(revision?.rev||working?._heads?.[0]||'')+':'+reload
+  const {data}=useLoad(()=>historical?[revision]:call('stats',{paths:[path]}),[path,stamp])
+  const type=office||e==='pdf'?' reading-preview':''
+  return <Modal title={(historical?'V'+revision.number+' · ':'')+basename(path)} subtitle={historical?'历史原件 · '+time(revision.at,true)+' · '+revision.device:path}
+    width={expand?'99vw':type?1240:1020} className={'file-preview'+type+(expand?' expanded':'')}
+    footer={<><span className="muted grow">{size(data?.[0]?.size)} · {time(data?.[0]?.mtime,true)}</span>
+      <Btn icon={expand?'Minimize2':'Maximize2'} title={expand?'还原窗口':'展开预览'} onClick={()=>setExpand(!expand)}/>
+      {historical?<Btn icon="Download" kind="primary" onClick={()=>exp('original',{ref:{id:revision.id,rev:revision.rev}})}>导出原件</Btn>:<>
+        <Btn icon="RefreshCw" title="刷新文件" onClick={()=>refresh(i=>i+1)}/>
+        <Btn icon="History" onClick={()=>fileHistory(path)}>文件历史</Btn>
+        <Btn icon="FolderOpen" onClick={()=>call('open',{path,reveal:true})}>所在目录</Btn>
+        <Btn icon="ExternalLink" kind="primary" onClick={()=>call('open',{path})}>系统打开</Btn></>}
+    </>}>
+    <React.Fragment key={stamp}>
+      {e==='pdf'?<Formatted path={path} reference={revision} type={e}/>:office?<Office path={path} reference={revision} type={e}/>:
+        historical&&!/^(png|jpe?g|webp|bmp|gif)$/.test(e)?<PlainDocument path={path} reference={revision}/>:['obj','stl','fbx'].includes(e)?<Model path={path} format={e}/>:<PreviewBody path={path} format={e} reference={revision}/>}
+    </React.Fragment>
   </Modal>
 }

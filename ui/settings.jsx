@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react'
-import {useApp,useLoad,time,label,Blank,Loader,Msg,Btn,Badge,PageTitle,Modal,Icon,Tabs,Field,Check,Select,Search,cx,day} from './kit'
-import {Changes} from './versions'
+import {useApp,useLoad,time,label,Blank,Loader,Msg,Btn,Badge,PageTitle,Modal,Icon,Tabs,Field,Check,Select,Search,cx,day,libraryConfig,CONFIG_ID,PathPicker} from './kit'
+import {Difference} from './diff-view'
+import {TrackedFiles} from './file-history'
 const fields={kind:'类型',name:'名称',body:'正文或说明',owner:'负责人',source:'来源',client:'委托单位',code:'编号',address:'地点',progress:'进度',start:'开始日期',due:'截止日期',stage:'阶段',path:'文件路径',final:'定稿',status:'状态',result:'结果',date:'日期',projects:'参与项目',roots:'关联目录',versions:'版本列表',priority:'优先级',phone:'电话',email:'邮箱',org:'单位',category:'分类',role:'职务',tags:'标签',steps:'检查步骤',done:'完成',geometry:'空间范围',time:'时间',place:'位置'}
 function describe(data){
   if(!data)return '此版本已移除记录'
@@ -9,23 +10,26 @@ function describe(data){
 export function History({id}){
   const {call,commit,close,db,busy,ask}=useApp()
   const {data:d,loading,error}=useLoad(()=>call('history',{id}),[id,db.stamp])
-  const [index,choose]=useState(0),[diff,compare]=useState(false)
+  const [index,choose]=useState(0),[diff,compare]=useState(true),[base,pickBase]=useState('')
   const v=d?.versions[index],latest=d?.versions.find(v=>v.data),blocked=['fileAction','delivery'].includes(latest?.data?.kind)
+  const earlier=d?.versions.find(r=>r.rev===base&&r.rev!==v?.rev)||d?.versions.find(r=>v?.parents?.includes(r.rev))||d?.versions[index+1]||d?.versions.find(r=>r.rev!==v?.rev)
+  const side=r=>({text:describe(r.data),path:(r.data?.name||'记录')+'.txt',label:time(r.at,true)+' · '+r.label,device:r.device,at:r.at})
   async function restore(){
     if(!v?.data)return
     await commit([{id,heads:d.heads,data:v.data}],'恢复历史 · '+v.data.name,{restore:true})
     close()
   }
   return <Modal title={'修订历史 · '+(latest?.data?.name||'记录')} width={960} footer={<>
-    <Check value={diff} onChange={compare}>与当前内容对照</Check><span className="grow"/><Btn onClick={close}>关闭</Btn>
+    <Check value={diff} onChange={compare}>对比修订</Check>
+    {diff&&earlier&&<Select aria-label="对照记录" value={earlier.rev} onChange={pickBase} options={d.versions.filter(r=>r!==v).map(r=>[r.rev,side(r).label])}/>}<span className="grow"/><Btn onClick={close}>关闭</Btn>
     <Btn kind="primary" disabled={busy||!v?.data||d?.heads.length!==1||d.heads[0]===v.rev||blocked} onClick={restore}>恢复这版记录</Btn>
   </>}>
     {loading?<Loader/>:error?<Msg tone="warning">{error}</Msg>:!v?<Blank title="找不到历史记录"/>:<div className="flow">
-      <Msg>历史只保存木录记录。恢复不改写磁盘文件。原文件的旧内容请从网盘历史版本或完整备份找回。</Msg>
-      <div className="history-layout"><div className="history-list">{d.versions.map((entry,i)=><button type="button" className={cx('revision',i===index&&'selected')} key={entry.rev} onClick={()=>choose(i)}>
+      <Msg>此处恢复木录记录。要找回 Word、Excel 等原件，请打开「文件历史」。</Msg>
+      <div className="history-layout"><div className="history-list">{d.versions.map((entry,i)=><button type="button" className={cx('revision',i===index&&'selected')} key={entry.rev} onClick={()=>{choose(i);pickBase('')}}>
         <b>{entry.label}</b><small>{time(entry.at,true)} · {entry.device}</small>{d.heads.includes(entry.rev)&&<Badge tone="green">当前</Badge>}
       </button>)}</div>
-      <div className="history-content">{diff?<Changes left={describe(v.data)} right={describe(d.versions.find(item=>d.heads.includes(item.rev))?.data)}/>:<pre className="plain">{describe(v.data)}</pre>}</div></div>
+      <div className="history-content">{diff&&earlier?<Difference key={earlier.rev+v.rev} left={side(earlier)} right={side(v)} name={(latest?.data?.name||'记录')+'_修订差异'} description="比较记录字段和正文。"/>:<pre className="plain">{describe(v.data)}</pre>}</div></div>
     </div>}
   </Modal>
 }
@@ -50,8 +54,8 @@ function Conflict({conflict}){
   </Modal>
 }
 export function Sync(){
-  const {db,call,apply,history,show,ask,get,one,refresh,exp,workspace}=useApp()
-  const [q,query]=useState(''),[mode,choose]=useState(db.conflicts.length?'conflict':'log')
+  const {db,call,apply,history,show,ask,get,one,refresh,exp,workspace,view}=useApp()
+  const [q,query]=useState(''),[mode,choose]=useState(view.tab==='files'?'files':db.conflicts.length?'conflict':'log')
   const collisions=db.conflicts,issues=db.issues
   const logs=db.log.filter(r=>[r.label,r.device,...r.ids.map(i=>one(i)?.name)].join(' ').includes(q))
   function undo(r){
@@ -68,12 +72,12 @@ export function Sync(){
         {issues.length>0&&<pre className="plain">{issues.join('\n')}</pre>}
       </div>
     </div>
-    <div className="row spread wrap"><Tabs value={mode} onChange={choose} items={[['log','操作历史','History'],['conflict','离线冲突','GitMerge',collisions.length],['backup','备份与恢复','Archive']]}/>{mode==='log'&&<Search value={q} onChange={query} placeholder="筛选操作记录…"/>}</div>
-    {mode==='conflict'?!collisions.length?<Blank icon="CheckCheck" title="本地没有待处理冲突"/>:<div className="tray"><div className="tray-card flush">{collisions.map(c=><div className="resource-row" key={c.id}><Icon name="GitFork"/><b className="grow">{one(c.id)?.name}</b><span>{c.options.length} 份记录</span><Btn icon="GitCompare" onClick={()=>show(<Conflict conflict={c}/>)}>对照并处理</Btn></div>)}</div></div>:
+    <div className="row spread wrap"><Tabs value={mode} onChange={choose} items={[['log','操作历史','History'],['files','文件历史','FileClock'],['conflict','离线冲突','GitMerge',collisions.length],['backup','备份与恢复','Archive']]}/>{mode==='log'&&<Search value={q} onChange={query} placeholder="筛选操作记录…"/>}</div>
+    {mode==='files'?<TrackedFiles/>:mode==='conflict'?!collisions.length?<Blank icon="CheckCheck" title="本地没有待处理冲突"/>:<div className="tray"><div className="tray-card flush">{collisions.map(c=><div className="resource-row" key={c.id}><Icon name="GitFork"/><b className="grow">{one(c.id)?.name}</b><span>{c.options.length} 份记录</span><Btn icon="GitCompare" onClick={()=>show(<Conflict conflict={c}/>)}>对照并处理</Btn></div>)}</div></div>:
       mode==='backup'?<div className="tray"><div className="tray-head"><div className="tray-title"><Icon name="Archive" size={14} color="var(--warn)"/><span>离线备份与恢复</span></div></div><div className="tray-card flow">
-        <h3>备份此工作区</h3><p className="muted">仅记录包包含「_木录数据」，不包含项目原件。完整包另含此工作区可扫描的文件，可能触发云端下载。请将 ZIP 保存到其他位置。</p>
+        <h3>备份此工作区</h3><p className="muted">记录包仅含记录、版本说明与指纹。要找回历史原件，请选「备份记录和资料」，其中包括文件快照和可扫描的资料，可能触发云端下载。请将 ZIP 保存到其他位置。</p>
         <div className="row"><Btn icon="DatabaseBackup" onClick={()=>exp('backup',{includeFiles:false})}>备份记录</Btn><Btn icon="Package" onClick={()=>exp('backup',{includeFiles:true})}>备份记录和资料</Btn></div>
-        <h3>恢复到独立目录</h3><p className="muted">把 ZIP 解压到空目录，通过「切换工作区」打开该目录。若只备份了记录，还需按原相对路径补回资料。请先核对恢复结果，再决定是否用于后续工作。</p>
+        <h3>恢复到独立目录</h3><p className="muted">把 ZIP 解压到空目录，通过「切换工作区」打开该目录。若只备份了记录，还需按原相对路径补回资料和「_木录数据/文件版本」。请先核对恢复结果，再决定是否用于后续工作。</p>
         <Msg>扫描不穿过链接、目录联接，跳过 .git、.svn、node_modules、系统目录与临时文件。需要完整的磁盘备份时请同时使用常规备份工具。</Msg>
       </div></div>:<div className="tray"><div className="tray-card flush">{logs.map(r=>{
         const op=r.ids.map(one).find(t=>t?.kind==='fileAction'&&t._heads.includes(r.id))
@@ -99,6 +103,21 @@ const shortcuts=[
   ['画布新增子主题 / 编辑','Tab / E'],
   ['文件预览 / 重命名 / 打开','Space / F2 / Enter']
 ]
+function LibrarySettings(){
+  const {db,save,go}=useApp()
+  const config=libraryConfig(db.rows)
+  const put=values=>save({...config,kind:'library',id:CONFIG_ID,name:'资料库设置',...values},'资料库设置')
+  return <div className="tray">
+    <div className="tray-head"><div className="tray-title"><Icon name="LibraryBig" size={14} color="var(--purple)"/><span>资料库</span></div></div>
+    <div className="tray-card flush settings-rows">
+      <div className="settings-row"><div className="row spread wrap gap8"><div className="grow"><b>资料库位置</b><small>工作区内的文件夹。外部文件导入时按「类型/分类」分好子文件夹。换位置后，已登记的资料留在原处。</small></div>
+        <div style={{minWidth:260}}><PathPicker dir allowEmpty={false} value={config.folder} onChange={folder=>folder&&put({folder})} placeholder="选择工作区内文件夹"/></div></div></div>
+      <div className="settings-row"><div className="row spread wrap gap8"><div><b>导入文件时</b><small>项目文件夹和工作区内的文件只记位置，不移动。</small></div>
+        <Tabs value={config.importMode==='copy'?'copy':'move'} onChange={importMode=>put({importMode})} items={[['move','移进资料库','FolderInput'],['copy','复制一份进资料库','Copy']]}/></div></div>
+      <div className="settings-row"><div className="row spread gap8"><div><b>资料类型、分类和字段</b><small>在资料库左侧的类型上点齿轮编辑，或新建类型。</small></div><Btn onClick={()=>go('library')}>打开资料库</Btn></div></div>
+    </div>
+  </div>
+}
 export function Settings(){
   const {db,apply,call,workspace,go,switchSpace,msg}=useApp()
   const [name,set]=useState(db.device)
@@ -119,6 +138,15 @@ export function Settings(){
         </div>
       </div>
     </div>
+    <div className="tray">
+      <div className="tray-head"><div className="tray-title"><Icon name="FileClock" size={14} color="var(--teal)"/>文档版本</div></div>
+      <div className="tray-card flow">
+        <div className="row spread gap8"><Check value={db.settings.autoHistory} onChange={autoHistory=>change({autoHistory})}>在这台电脑自动记录文档修改</Check><Btn small icon="History" onClick={()=>go('sync',{tab:'files'})}>查看文件历史</Btn></div>
+        <small>通过木录新建、导入、登记版本或打开常用文档编辑时，保存首份可恢复原件。木录运行时会记录检测到的稳定保存，连续快速保存可能合并。自动记录上限为单文件 128 MB。只预览不会启用记录。</small>
+        <small>快照按内容去重，明文保存在工作区的「_木录数据/文件版本」，随目录同步。可在单个文件历史里暂停，关闭自动记录后仍可手动保存。外部 Obsidian 仓库的木录编辑历史单独保存在本机。</small>
+      </div>
+    </div>
+    <LibrarySettings/>
     <div className="tray">
       <div className="tray-head"><div className="tray-title"><Icon name="Laptop" size={14} color="var(--green)"/><span>在另一台电脑上继续</span></div></div>
       <div className="tray-card flow">

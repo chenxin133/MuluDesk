@@ -8,6 +8,7 @@ import {Resources,ItemEditor,People,PersonEditor,Notes,NoteEditor,Desk} from './
 import {History,Sync,Settings,Agent} from './settings'
 import {GeoMap} from './map'
 import {Preview} from './preview'
+import {FileHistory} from './file-history'
 import './style.css'
 
 let space=''
@@ -60,7 +61,7 @@ function GlobalSearch(){
     },320)
     return ()=>{stop=true;clearTimeout(timer)}
   },[!!q.trim()])
-  const hits=db.rows.filter(r=>!['layout','fileAction'].includes(r.kind)&&match(r,q)).sort(byDate).slice(0,q?60:8)
+  const hits=db.rows.filter(r=>!['layout','fileAction','fileRevision'].includes(r.kind)&&match(r,q)).sort(byDate).slice(0,q?60:8)
   const matches=files.filter(f=>matchText(f.path,q)).slice(0,100)
   function reveal(r){
     close()
@@ -266,7 +267,7 @@ function App(){
   viewRef.current=view
   const apply=useCallback(s=>{if(s?.space){space=s.space;last.current=s;setDb(s);document.documentElement.dataset.theme=resolveTheme(s.settings.theme)}},[])
   async function call(action,args){
-    const wait=['save','move','undo','copy','newFile','export','space','settings','paste','mkdir','template','saveVersion'].includes(action)
+    const wait=['save','move','undo','copy','newFile','export','space','settings','paste','mkdir','template','saveVersion','libraryPlace','libraryTrash','recordFile','recordMany','watchFile','restoreFile'].includes(action)
     if(wait)pending(n=>n+1)
     try{return await api(action,args)}finally{if(wait)pending(n=>n-1)}
   }
@@ -306,12 +307,19 @@ function App(){
     }
     const refreshIfVisible=()=>{if(!document.hidden&&!saveLock.current)refresh(false).catch(e=>warn('无法刷新工作区，已保留当前页面。'+e.message))}
     const interval=setInterval(refreshIfVisible,12000)
+    let revisionTimer
+    const offRevision=window.mulu.onRevision(event=>{
+      if(event.space!==space)return
+      if(event.error)msg('版本未自动保存 · '+event.path+' · '+event.error,'bad')
+      clearTimeout(revisionTimer)
+      revisionTimer=setTimeout(()=>{if(event.space===space)refresh(false).catch(e=>warn(e.message))},180)
+    })
     const unsubscribe=window.mulu.onNavigate(target=>setView(target))
     const mq=window.matchMedia?.('(prefers-color-scheme: dark)')
     const syncColorScheme=()=>{if(last.current?.settings?.theme==='auto')document.documentElement.dataset.theme=resolveTheme('auto')}
     mq?.addEventListener?.('change',syncColorScheme)
     window.addEventListener('unhandledrejection',onError);window.addEventListener('error',onError);window.addEventListener('keydown',keyboard);window.addEventListener('focus',refreshIfVisible)
-    return ()=>{clearInterval(interval);unsubscribe();mq?.removeEventListener?.('change',syncColorScheme);window.removeEventListener('unhandledrejection',onError);window.removeEventListener('error',onError);window.removeEventListener('keydown',keyboard);window.removeEventListener('focus',refreshIfVisible)}
+    return ()=>{clearInterval(interval);clearTimeout(revisionTimer);offRevision();unsubscribe();mq?.removeEventListener?.('change',syncColorScheme);window.removeEventListener('unhandledrejection',onError);window.removeEventListener('error',onError);window.removeEventListener('keydown',keyboard);window.removeEventListener('focus',refreshIfVisible)}
   },[])
   useEffect(()=>{
     if(!db)return
@@ -337,7 +345,8 @@ function App(){
   const prompt=opts=>show(<Prompt {...opts}/>)
   const workspace=()=>show(<WorkspaceDialog/>)
   const preview=path=>show(<Preview path={path}/>)
-  const history=id=>show(<History id={id}/>)
+  const fileHistory=path=>show(<FileHistory path={path}/>)
+  const history=id=>one(id)?.kind==='fileRevision'?fileHistory(one(id).path):show(<History id={id}/>)
   async function switchSpace(request){
     const s=await call('space',request)
     if(s){dialogs([]);trail.current=[];recentPids.current=[];apply(s);setView({page:'home'});warn('');reload(n=>n+1)}
@@ -376,7 +385,7 @@ function App(){
     if(r.error)throw Error(r.error)
     return r.value
   }
-  const value={db,one,get,projects,view,go,back,show,close,busy:busyCount>0,call,msg,save,commit,remove,exp,edit,drop,ask,prompt,preview,history,workspace,switchSpace,
+  const value={db,one,get,projects,view,go,back,show,close,busy:busyCount>0,call,msg,save,commit,remove,exp,edit,drop,ask,prompt,preview,history,fileHistory,workspace,switchSpace,
     apply,refresh,tick,search:()=>show(<GlobalSearch/>),notice,clearNotice:()=>warn(''),sidebarCollapsed,toggleSidebar:()=>setSidebarCollapsed(v=>!v),demoHidden,hideDemo:()=>setDemoHidden(true)}
   return <AppContext.Provider value={value}>
     <ErrorBoundary key={db.space}><Workspace/></ErrorBoundary>

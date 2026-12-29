@@ -1,0 +1,56 @@
+.vault-start{display:flex;align-items:center;justify-content:center;flex:1;flex-direction:column;gap:14px;padding:30px;text-align:center}
+.vault-start>span{display:grid;place-items:center;background:var(--purple-bg);color:var(--purple);border-radius:16px;width:58px;height:58px;margin-bottom:4px}
+.vault-start p{max-width:420px;color:var(--muted);line-height:1.85;margin-bottom:8px}
+.vault-start>.btn{min-height:35px}
+.vault-layout.notes-layout{grid-template-columns:clamp(232px,21vw,292px) minmax(0,1fr)}
+.vault-sidebar,.vault-main{display:flex;flex-direction:column;min-height:0;min-width:0}
+.vault-sidebar{background:var(--surface);border-right:1px solid var(--line);padding:12px;gap:9px}
+.vault-sidebar .row>select{flex:1;width:0;font-size:.75rem}
+.vault-file-list{display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto;gap:2px;padding-right:3px;margin-right:-4px}
+.vault-file{display:flex;flex-direction:column;align-items:stretch;flex:none;text-align:left;gap:4px;padding:10px;border-radius:8px}
+.vault-file>span{font-weight:500;font-size:.8125rem}
+.vault-file>small,.vault-count>small{font-size:.6875rem}
+.vault-file:not(.active):hover{background:var(--soft)}
+.vault-file.active{background:var(--tint);color:var(--teal)}
+.vault-file.active>span{font-weight:600}
+.vault-count{border-top:1px solid var(--line);padding:10px 4px 0}
+.vault-count .text-btn{color:var(--warn);font-size:.6875rem}
+.vault-main>.loader,.vault-main>.blank{flex:1}
+.vault-main .vault-bar{border-bottom:1px solid var(--line);padding:11px 16px;flex:none}
+.vault-scroll{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth;overscroll-behavior:contain}
+.vault-paper{display:flex;flex-direction:column;gap:14px;max-width:880px;margin:0 auto;padding:clamp(22px,3vw,42px) clamp(24px,4vw,58px) 56px;overflow-wrap:anywhere}
+.vault-paper>h1{font-size:1.52rem;letter-spacing:-.02em;line-height:1.36}
+.vault-date{font-size:.75rem;color:var(--subtle)}
+.vault-tag,.vault-link{gap:4px;background:var(--tint);color:var(--teal);border-radius:6px;font-size:.75rem;max-width:100%;padding:4px 8px}
+.vault-tag:hover,.vault-link:hover{background:var(--soft);color:var(--strong)}
+.vault-link{background:var(--surface);color:var(--muted);padding:6px 10px}
+.vault-properties{color:var(--muted);font-size:.75rem;line-height:1.7}
+.vault-properties summary{cursor:pointer}
+.vault-properties pre{padding:10px 14px;margin-top:8px;border-radius:8px;background:var(--surface)}
+.vault-markdown.markdown{font-size:.9167rem;line-height:1.9;max-width:100%}
+.vault-markdown.markdown table{width:fit-content;min-width:0;max-width:100%}
+.vault-markdown h1,.vault-markdown h2,.vault-markdown h3,.vault-markdown h4{scroll-margin-top:18px}
+.vault-markdown.markdown a{font-weight:500;text-underline-offset:3px;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--teal) 30%,transparent)}
+.vault-markdown.markdown a:hover{text-decoration-color:currentColor}
+.vault-markdown span[data-vault-image]{display:block;max-width:100%;color:var(--subtle);font-size:.75rem}
+.vault-markdown img{display:block;max-width:100%;height:auto;border-radius:7px;margin:12px 0}
+.vault-backlinks{margin-top:18px;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:20px;font-size:.8125rem;color:var(--muted)}
+.vault-editor .note-edit>textarea,.vault-editor .note-preview{min-height:220px;height:clamp(228px,48vh,650px);max-height:none;resize:none}
+.vault-editor .modal-body{padding-top:14px}
+.vault-editor .note-edit>textarea{padding:14px 17px}
+.vault-history-body{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;height:clamp(240px,54vh,700px)}
+.vault-history-list,.vault-history-preview{min-width:0;overflow:auto;padding-right:5px}
+.vault-history-preview{display:flex;flex-direction:column;min-height:0}
+.vault-history-preview>.difference{flex:1;min-height:240px}
+.vault-history-preview>.plain{flex:1;overflow:auto}
+.vault-history-list button{display:flex;flex-direction:column;width:100%;align-items:flex-start;text-align:left;font-size:.75rem;padding:10px;border-radius:8px;gap:5px}
+.vault-history-list button:hover{background:var(--surface)}
+.vault-history-list button.active{background:var(--tint);color:var(--teal)}
+.vault-history-preview>.row:first-child{margin-bottom:12px}
+@container (max-width:930px){
+  .vault-layout.notes-layout{grid-template-columns:216px minmax(0,1fr)}
+  .vault-page .page-title .sub{display:none}
+  .vault-main .vault-bar{padding:9px 11px;gap:2px}
+  .vault-sidebar{padding:10px}
+  .vault-paper{padding:24px}
+}

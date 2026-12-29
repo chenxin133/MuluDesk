@@ -1,7 +1,9 @@
 import React,{useState,useEffect,useMemo,createContext,useContext,useRef} from 'react'
 import * as Icons from 'lucide-react'
 import rules from '../core/rules.cjs'
-export const {basename,dirname,ext,templates,stem,suggestions,libraryGuess}=rules
+import library from '../core/library.cjs'
+export const {basename,dirname,ext,templates,stem,suggestions}=rules
+export const {libraryGuess,libraryTypes,typeOf,categoryTree,categoryPath,inCategory,libraryConfig,STATUSES,FIELD_KINDS,BASIC_LABELS,CONFIG_ID,DEFAULT_FOLDER}=library
 export const AppContext=createContext(null)
 export const useApp=()=>useContext(AppContext)
 export const uid=()=>crypto.randomUUID()
@@ -25,7 +27,7 @@ export const matchText=(text,q)=>{
   return terms.every(t=>t.startsWith('!')&&t.length>1?!hay.includes(t.slice(1)):hay.includes(t))
 }
 export const byDate=(a,b)=>String(b._at).localeCompare(String(a._at))
-export const label={project:'项目',task:'待办',node:'画布节点',layout:'节点位置',group:'版本组',memo:'文件备注',review:'评审',item:'资料',person:'联系人',link:'连线',note:'知识页',place:'位置',delivery:'交付记录',inbox:'收件箱',fileAction:'文件操作',template:'模板',assignment:'协作',scratch:'随手记',journal:'项目动态'}
+export const label={project:'项目',task:'待办',node:'画布节点',layout:'节点位置',group:'版本组',memo:'文件备注',review:'评审',item:'资料',person:'联系人',link:'连线',note:'知识页',place:'位置',delivery:'交付记录',inbox:'收件箱',fileAction:'文件操作',template:'模板',assignment:'协作',scratch:'随手记',journal:'项目动态',libtype:'资料类型',library:'资料库设置',fileRevision:'文件历史'}
 export const themeColors=['#2b5b84','#3a6b5c','#b06a2c','#6e5693','#b34b52','#3d7682','#6b7a40']
 export const taskLate=t=>!t.done&&t.due&&t.due<day()
 export const inFolder=(p,r)=>!r||p===r||p.startsWith(r+'/')

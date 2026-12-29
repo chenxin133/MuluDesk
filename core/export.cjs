@@ -143,6 +143,7 @@ async function backup(store,out,includeFiles){
     zip.addFile(path.join(meta,MANIFEST),META+'/'+MANIFEST)
     zip.addEmptyDirectory(META+'/记录/')
     for(const name of store.entries.keys())zip.addFile(path.join(store.dir,name),META+'/记录/'+name)
+    if(includeFiles)await require('./revisions.cjs').backupBlobs(store,zip)
     if(list)for(const f of list.files){
       if(f.dir)zip.addEmptyDirectory(f.path+'/')
       else zip.addFile(await resolveIn(store.root,f.path),f.path,{compress:f.size<64*1024*1024})

@@ -1,0 +1,52 @@
+.wb-view,.wb-sheet{display:flex;flex-direction:column;min-height:0;min-width:0}
+.wb-view{height:clamp(290px,58vh,calc(100vh - 280px));background:var(--panel);border:1px solid var(--line-2);border-radius:9px;overflow:hidden;container-type:inline-size}
+.wb-view>.message{margin:12px}
+.wb-sheet,.wb-wait{flex:1}
+.wb-wait{display:grid;place-items:center}
+.wb-tools,.wb-status,.wb-strip{flex-shrink:0;padding:6px 8px}
+.wb-tools{background:var(--surface);border-bottom:1px solid var(--line-2)}
+.wb-tools input.wb-position{width:98px;min-height:28px;height:28px;text-align:center;padding:3px 5px;font-size:12px;letter-spacing:.02em}
+.wb-formula{min-width:50px;padding-inline:4px;color:var(--muted)}
+.wb-formula input[readonly]{min-height:28px;height:28px;font-size:12px;padding:3px 8px}
+.wb-formula .wb-result{white-space:nowrap;flex:none;overflow:hidden;text-overflow:ellipsis;max-width:40%;font-size:11px}
+.wb-find,.wb-find small{flex-shrink:0}
+.wb-find .search-input{width:176px}
+.wb-find .search-input input[type=search]{min-height:26px;font-size:12px}
+.wb-find small{white-space:nowrap;font-variant-numeric:tabular-nums}
+.wb-grid{flex:1;min-height:110px;overflow:auto;outline:0;overscroll-behavior:contain;scrollbar-gutter:stable;background:#fff;scrollbar-color:#a5adaf #f2f3f4;scrollbar-width:auto;color-scheme:light;cursor:cell}
+.wb-surface{position:relative;overflow:hidden;user-select:none;isolation:isolate;font-family:Calibri,"Microsoft YaHei",sans-serif;font-synthesis:style weight;font-variant-numeric:normal;color:#000;background:white}
+.wb-cell,.wb-head{position:absolute;display:flex;overflow:hidden;line-height:1.1}
+.wb-cell{contain:layout paint}
+.wb-value{display:block;overflow-wrap:anywhere;width:100%;min-width:0;max-height:100%;line-height:1.1}
+.wb-head{align-items:center;justify-content:center;background:#f2f4f6;color:#535a63;border-right:1px solid #d0d5d9;border-bottom:1px solid #d0d5d9;z-index:3;cursor:default;font:12px/1 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.wb-head.active{background:#d7eee3;color:#145e44;font-weight:600}
+.wb-corner{z-index:6;color:#7a8887}
+.wb-cell.current{outline:2px solid #168557;outline-offset:-2px}
+.wb-cell.selected::before,.wb-cell.found::before{content:"";position:absolute;inset:0;background:rgba(25,159,101,.13);pointer-events:none}
+.wb-cell.found::before{background:rgba(255,196,0,.28)}
+.wb-cell.uncached::after{content:"";position:absolute;top:0;right:0;border:4px solid transparent;border-right-color:#cf8318;border-top-color:#cf8318}
+.wb-status{padding:3px 10px;min-height:25px;border-top:1px solid var(--line-2);font-variant-numeric:tabular-nums}
+.wb-status small{font-size:11px}
+.wb-view .wb-warn{color:var(--warn)}
+.wb-tip{color:var(--subtle)}
+.wb-strip{background:var(--surface);padding:0 7px;border-top:1px solid var(--line-2)}
+.wb-tabs{flex:1;min-width:0;display:flex;align-items:stretch;overflow:auto;scrollbar-width:thin}
+.wb-tabs button{display:flex;gap:6px;flex:none;min-width:68px;white-space:nowrap;padding:7px 14px;font-size:12px;border-right:1px solid var(--line-2);border-bottom:3px solid transparent;color:var(--muted)}
+.wb-tabs button:hover{background:var(--hover);color:var(--strong)}
+.wb-tabs button[aria-selected=true]{color:var(--green);background:var(--panel);font-weight:600;border-bottom-color:var(--green)}
+.wb-zoom{padding-left:8px;border-left:1px solid var(--line-2)}
+.wb-zoom button:not(.btn){font-variant-numeric:tabular-nums;font-size:12px;width:38px;color:var(--muted)}
+@container(max-width:740px){
+  .wb-tools input.wb-position{width:92px}
+  .wb-find .search-input{width:140px}
+  .wb-tip{display:none}
+}
+@container(max-width:550px){
+  .wb-tools{flex-wrap:wrap}
+  .wb-find{flex-basis:100%}
+  .wb-find .search-input{flex:1}
+  .wb-tools .wb-formula{min-width:100px}
+  .wb-strip{flex-wrap:wrap}
+  .wb-tabs{flex-basis:100%}
+  .wb-zoom{margin-left:auto;border-left:0}
+}

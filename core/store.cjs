@@ -4,7 +4,7 @@ const path = require('node:path')
 const { randomUUID,createHash }=require('node:crypto')
 const { META,MANIFEST,assertPlainDir,relative,exists,publish,batch,readSmall,under }=require('./paths.cjs')
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
-const kinds = ['project','group','node','link','memo','layout','task','review','person','item','note','place','delivery','inbox','template','fileAction','assignment']
+const kinds = ['project','group','node','link','memo','layout','task','review','person','item','note','place','delivery','inbox','template','fileAction','assignment','scratch','journal','libtype','library','fileRevision']
 const idOk = id => typeof id==='string' && /^[a-zA-Z0-9][\w-]{0,100}$/.test(id) && !Object.hasOwn(Object.prototype,id)
 const fmt='mulu/1'
 const hash = s=>createHash('sha256').update(s).digest('hex')
@@ -43,7 +43,14 @@ function validate(d) {
   if(d.kind==='link'&&(!d.from||!d.to||d.from===d.to))throw Error('请选择两个不同节点')
   if(d.kind==='node'&&d.url&&!/^https?:\/\/[^/]/i.test(d.url))throw Error('仅支持 http 或 https 网址')
   if(d.kind==='layout'&&(!Number.isFinite(d.x)||!Number.isFinite(d.y)))throw Error('坐标无效')
+  if(d.kind==='fileRevision'){
+    relative(d.path,false)
+    if(!/^[0-9a-f]{64}$/.test(d.hash)||!Number.isSafeInteger(d.size)||d.size<0||typeof d.tracking!=='boolean')throw Error('文件版本信息无效')
+  }
   if(d.kind==='note'&&typeof d.body!=='string')throw Error('知识正文无效')
+  if(d.kind==='libtype'&&((d.fields!=null&&!Array.isArray(d.fields))||(d.categories!=null&&!Array.isArray(d.categories))))throw Error('资料类型的分类或字段无效')
+  if(d.kind==='library'&&d.folder)relative(d.folder,false)
+  if(d.kind==='item'&&d.fields!=null&&(typeof d.fields!=='object'||Array.isArray(d.fields)))throw Error('资料字段无效')
   return d
 }
 const publicVersion=v=>({rev:v.op.id,at:v.op.at,device:v.op.device,label:v.op.label,data:v.data,parents:v.parents})

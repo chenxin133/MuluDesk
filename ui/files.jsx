@@ -88,7 +88,7 @@ function ExternalRefs({p,files}){
   </div></Modal>
 }
 export function Files({p}){
-  const {view,call,apply,drop,save,edit,go,preview,get,show,prompt,ask,refresh,tick,msg,db}=useApp()
+  const {view,call,apply,drop,save,edit,go,preview,get,show,prompt,ask,refresh,tick,msg,db,fileHistory}=useApp()
   const [dir,enter]=useState(view.path!=null?dirname(view.path):p.roots[0])
   const [q,search]=useState(''),[mode,setMode]=useState('list'),[sort,order]=useState('name')
   const [picked,pick]=useState(view.path?[view.path]:[]),[limit,more]=useState(220),[stamp,set]=useState(0),[drag,dragging]=useState(false)
@@ -128,6 +128,7 @@ export function Files({p}){
   function toolbar(f){
     return <Actions>
       <Btn kind="ghost" small icon={f.dir?'FolderOpen':'Eye'} title={f.dir?'进入目录':'预览'} onClick={()=>open(f)}/>
+      {!f.dir&&<Btn kind="ghost" small icon="History" title="文件历史" onClick={()=>fileHistory(f.path)}/>}
       <Btn kind="ghost" small icon="MessageSquareText" title="文件备注" onClick={()=>show(<FileNote f={f} p={p}/>)}/>
       <Btn kind="ghost" small icon="ListPlus" title="创建文件待办" onClick={()=>edit('task',{project:p.id,path:f.path})}/>
       <Btn kind="ghost" small icon="ExternalLink" title="系统打开" onClick={()=>call('open',{path:f.path})}/>
@@ -141,6 +142,17 @@ export function Files({p}){
       const moves=chosen.map(f=>({from:f.path,to:join(target,f.name),expected:{size:f.size,mtime:f.mtime}}))
       apply(await call('move',{moves,label:'归档到 '+name+' · '+moves.length+' 项'}))
       after();msg('已归档 '+moves.length+' 项')
+    }})
+  }
+  function recordSelected(){
+    const paths=docs.map(f=>f.path)
+    ask({title:'保存所选文件的版本？',body:<div className="flow"><b>共 {paths.length} 份 · {size(docs.reduce((n,f)=>n+f.size,0))}</b>
+      <p>将原件快照存入「_木录数据/文件版本」，可从项目的「版本与交付」中恢复。相同内容只存一份，网盘可能同步或下载这些文件。</p>
+      <p>{db.settings.autoHistory?'之后会记录检测到的修改，已暂停的文件保持暂停。单个文件超过 128 MB 需手动记录。':'本机已关闭自动记录，本次仅保存所选版本。'}</p>
+    </div>,action:'保存所选版本',onConfirm:async()=>{
+      const r=await call('recordMany',{paths})
+      apply(r.snapshot);after()
+      msg('已记录 '+r.recorded+' 份，未变化 '+r.skipped+' 份'+(r.errors.length?'，失败 '+r.errors.length+' 份。'+r.errors[0].path+' · '+r.errors[0].error:''),r.errors.length?'bad':'good')
     }})
   }
   async function saveNewVersion(file){
@@ -168,6 +180,7 @@ export function Files({p}){
     {chosen.length>0?<div className="select-bar row wrap gap6">
       <b>已选 {chosen.length}</b>
       {docs.length===chosen.length&&<>
+        {docs.length>1&&<Btn small icon="FileClock" onClick={recordSelected}>批量保存版本</Btn>}
         {docs.length===1&&<Btn small icon="CopyPlus" onClick={()=>saveNewVersion(only)}>存新版本</Btn>}
         <Btn small icon="Layers3" onClick={()=>show(<GroupEditor p={p} paths={docs.map(f=>f.path)} row={docs.length===1?versionMap.get(only.path)?.g:null}/>)}>版本组</Btn>
         <Btn small icon="Workflow" onClick={()=>show(<ExternalRefs files={docs} p={p}/>)}>引用</Btn>

@@ -43,6 +43,9 @@ function rewrite(row,moves) {
   if(d.roots)d.roots=d.roots.map(rep)
   if(d.versions)d.versions=d.versions.map(v=>({...v,path:rep(v.path)}))
   if(d.final)d.final=rep(d.final)
+  if(d.kind==='fileRevision'&&d.path!==row.path){
+    d.name=base(d.path);d.note=row.path+' → '+d.path;d.source='move';delete d.restoredFrom
+  }
   if(d.kind==='node'&&d.type==='file'&&d.name===base(row.path||''))d.name=base(d.path)
   for(const key of ['target','from','to','anchor'])if(typeof d[key]==='string')d[key]=node(d[key])
   return d

@@ -7,7 +7,7 @@ const META = '_木录数据'
 const MANIFEST = '工作区.json'
 const denyName = /^(con|nul|prn|aux|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i
 const ignored = name => name.toLowerCase() === META.toLowerCase() ||
-  /^(?:\.git|\.svn|node_modules|\$recycle\.bin|System Volume Information|\.DS_Store|desktop\.ini|thumbs\.db|~\$.*|\.mulu-.*\.tmp)$/i.test(name)
+  /^(?:\.git|\.svn|\.obsidian|\.trash|node_modules|\$recycle\.bin|System Volume Information|\.DS_Store|desktop\.ini|thumbs\.db|~\$.*|\.mulu-.*\.tmp)$/i.test(name)
 function part(s) {
   if (typeof s !== 'string' || !s || s.length > 255 || /[<>:"/\\|?*\x00-\x1f]|[. ]$/.test(s) ||
       denyName.test(s) || s === '.' || s === '..' || ignored(s)) throw Error('文件名不可用或属于保留目录：'+String(s).slice(0,80))

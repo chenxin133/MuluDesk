@@ -5,20 +5,59 @@ const {randomUUID}=require('node:crypto')
 const {pathToFileURL}=require('node:url')
 const {Store,probe}=require('./store.cjs')
 const {demo,day}=require('./demo.cjs')
-const {resolveIn,inside,relative,join,base,scan,exists,readSmall,publish,under,part}=require('./paths.cjs')
+const {resolveIn,inside,relative,join,base,scan,exists,readSmall,publish,under,part,ignored,digest,batch}=require('./paths.cjs')
 const {fingerprints,ensureDirectories,importOrLink,makeFile,moveBatch,undoMove,snippet,copyInto,saveVersion}=require('./files.cjs')
 const {ledger,report,journalReport,deliver,backup}=require('./export.cjs')
-const {readDocument,fillTemplate}=require('./documents.cjs')
+const {readDocument,documentBytes,fillTemplate}=require('./documents.cjs')
+const {vault}=require('./obsidian.cjs')
+const revisions=require('./revisions.cjs')
+const {RevisionMonitor}=require('./revision-monitor.cjs')
+const {toPdf}=require('./office.cjs')
+const {libraryConfig,libraryTypes,typeOf}=require('./library.cjs')
 const profile=process.env.MULU_TEST_DATA||path.join(app.getPath('appData'),'MuluDesk')
 app.setPath('userData',profile)
 app.setName('木录')
 app.setAppUserModelId('org.muludesk.desktop')
 const appFile=path.join(__dirname,'index.html')
 const configPath=path.join(profile,'本机设置.json'),sampleRoot=path.join(profile,'体验空间')
-let win,store,prefs={},initialMessage=''
+let win,store,monitor,prefs={},initialMessage=''
+function announce(s,update){
+  if(store===s&&win&&!win.isDestroyed())win.webContents.send('file-revision',{space:s.space,...update})
+}
+function startMonitor(){
+  monitor?.close()
+  const s=store
+  monitor=prefs.autoHistory===false?null:new RevisionMonitor(s,event=>announce(s,event))
+}
+async function track(s,rel,label,strict=false){
+  if(prefs.autoHistory===false||!rel)return
+  const before=s.stamp
+  try{
+    await revisions.capture(s,rel,{auto:true,label,source:'operation',repair:strict})
+    if(s.stamp!==before&&store===s){monitor?.sync();announce(s,{path:rel})}
+  }catch(e){
+    if(strict)throw e
+    announce(s,{path:rel,error:e.message})
+  }
+}
+async function trackMany(s,paths,label){
+  if(prefs.autoHistory===false||!paths.length)return paths
+  if(paths.length===1){if(revisions.isDocument(paths[0]))await track(s,paths[0],label);return paths}
+  try{
+    const result=await revisions.captureBatch(s,paths,{label})
+    if(result.recorded&&store===s){monitor?.sync();announce(s,{path:paths[0]})}
+    if(result.errors.length)announce(s,{path:result.errors[0].path,error:result.errors[0].error+'（共 '+result.errors.length+' 份未记录）'})
+  }catch(e){announce(s,{path:label,error:e.message})}
+  return paths
+}
+async function bytesFor(s,a,limit=128*1024*1024){
+  if(a.ref)return revisions.revisionBytes(s,a.ref,limit)
+  return readSmall(await resolveIn(s.root,a.path,{allowRoot:false}),limit)
+}
+const extensionFor=(s,a)=>path.extname(a.ref?revisions.reference(s,a.ref).path:a.path).toLowerCase()
 const device=()=>prefs.device||os.hostname()
 const current=()=>({...store.snapshot(),demo:store.root===sampleRoot,notice:initialMessage,
-  settings:{theme:prefs.theme||'auto',name:device(),recent:prefs.recent||[],agent:prefs.agent?.space===store.space?prefs.agent.mode:'off',
+  settings:{autoHistory:prefs.autoHistory!==false,theme:prefs.theme||'auto',name:device(),recent:prefs.recent||[],agent:prefs.agent?.space===store.space?prefs.agent.mode:'off',
   profile,agentCmd:process.execPath,agentScript:path.join(__dirname,'mcp.cjs'),version:app.getVersion()}})
 const savePrefs=()=>publish(configPath,JSON.stringify(prefs,null,2),true)
 async function setup(){
@@ -58,10 +97,11 @@ async function openSpace(request) {
     s=await Store.open(info.root,device(),info.newSpace)
     prefs.recent=[{root:s.root,space:s.space},...(prefs.recent||[]).filter(r=>r.root!==s.root)].slice(0,8)
   }
+  await monitor?.flush()
   if(store.space!==s.space)prefs.agent=null
   prefs.last=s.root;prefs.space=s.space
   await savePrefs()
-  store=s;initialMessage=''
+  store=s;initialMessage='';startMonitor()
   return current()
 }
 const safeName=s=>String(s).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,100)
@@ -73,7 +113,19 @@ async function outputFile(title,name,ext){
 }
 async function exported(s,a){
   const p=s.row(a.project)
+  if(a.type==='original'){
+    const entry=revisions.reference(s,a.ref),ext=path.extname(entry.path).slice(1)
+    if(!ext||!/^[a-z0-9]{1,16}$/i.test(ext))throw Error('无法确定原件扩展名')
+    const out=await outputFile('导出历史原件',path.basename(entry.path,'.'+ext)+'_'+a.ref.rev.slice(0,8),ext)
+    if(!out)return null
+    await revisions.exportRevision(s,a.ref,out)
+    return {path:out,snapshot:current()}
+  }
   const [title,fileName,ext]=({
+    reportDiff:['导出高亮差异',a.name,'html'],
+    patch:['导出文本差异',a.name,'diff'],
+    fileLog:['导出文件版本记录',base(a.path||'文件')+'_版本记录','csv'],
+    printed:['另存打印版式',a.name,'pdf'],
     ledger:['导出项目台账','项目台账_'+day(),'csv'],
     report:['导出项目过程记录',(p?.name||'')+'_过程记录','md'],
     journal:['导出项目动态小结',(p?.name||'')+'_项目动态','md'],
@@ -94,12 +146,31 @@ async function exported(s,a){
     let content
     const {csv}=require('./export.cjs')
     const all=s.rows()
+    if(a.type==='fileLog'){
+      const h=await revisions.timeline(s,a.path)
+      content=csv([['版本','修订号','上一修订','记录时间','设备','操作','说明','原件路径','字节数','SHA-256','恢复来源'],...h.versions.map(v=>
+        ['V'+v.number,v.rev,v.parents.join('、'),v.at,v.device,v.label,v.note,v.path,v.missing?'':v.size,v.missing?'':v.hash,v.restoredFrom])])
+    }
+    if(a.type==='reportDiff'||a.type==='patch'){
+      const {reportHTML,textPatch}=require('./comparison.cjs')
+      content=a.type==='patch'?textPatch(a):reportHTML(a)
+    }
+    if(a.type==='printed'){
+      if(!(a.bytes instanceof Uint8Array)||a.bytes.length>128*1024*1024||Buffer.from(a.bytes.subarray(0,5)).toString()!=='%PDF-')throw Error('打印版式无效')
+      content=a.bytes
+    }
     if(a.type==='ledger')content=ledger(all)
     if(a.type==='report')content=report(all,a.project)
     if(a.type==='journal')content=journalReport(all,a.project,s.snapshot().log)
     if(a.type==='note')content=s.row(a.id)?.body
     if(a.type==='contacts')content=csv([['姓名','单位','职务','分类','电话','邮件','备注'],...all.filter(r=>r.kind==='person').map(r=>[r.name,r.org,r.role,r.category,r.phone,r.email,r.body])])
-    if(a.type==='library')content=csv([['名称','分类','类型','编号','状态','路径','实施日期','备注'],...all.filter(r=>r.kind==='item').map(r=>[r.name,r.category,r.type,r.code,r.status,r.path,r.effective,r.body])])
+    if(a.type==='library'){
+      const types=libraryTypes(all),name=id=>s.row(id)?.name||''
+      const extra=[...new Set(all.filter(r=>r.kind==='item').flatMap(r=>Object.keys(r.fields||{})))]
+      content=csv([['名称','类型','分类','编号','状态','替代为','发布单位或来源','实施/采集日期','标签','地址','关联项目','路径','备注',...extra],
+        ...all.filter(r=>r.kind==='item').map(r=>[r.name,typeOf(r,types)?.name||r.type,r.category,r.code,r.status,name(r.replacement),r.source,r.effective,r.tags,r.address,
+          (r.projects||[]).map(name).filter(Boolean).join('、'),r.path,r.body,...extra.map(k=>r.fields?.[k])])])
+    }
     if(a.type==='tasks')content=csv([['工作','项目','负责人','开始','截止','优先级','进度','状态','完成日期','关联文件'],...all.filter(r=>r.kind==='task'&&(!a.project||r.project===a.project)).map(r=>[r.name,s.row(r.project)?.name,r.owner,r.start,r.due,r.priority,r.progress,r.done?'已完成':'未完成',r.doneDate,r.path])])
     if(a.type==='image'){if(!a.png?.startsWith('data:image/png;base64,'))throw Error('图片格式无效');content=Buffer.from(a.png.split(',')[1],'base64')}
     await fs.writeFile(out,content,{flag:'wx'})
@@ -130,11 +201,103 @@ async function importFiles(s,a,drop=false){
   if(a.mode==='link'&&files.some(f=>!inside(s.root,f)))throw Error('引用范围限于此工作区。可先使用「导入」复制到工作区')
   const copyCount=files.filter(f=>a.mode==='copy'||!inside(s.root,f)).length
   if(copyCount&&!await confirm('导入文件','将 '+copyCount+' 份文件复制到工作区？','目标目录：'+path.join(s.root,directory)+'\n\n保留源文件，同名不覆盖。网盘可能会同步这些文件。','复制'))return []
-  return importOrLink(s.root,files,directory,a.mode==='copy')
+  const result=await importOrLink(s.root,files,directory,a.mode==='copy')
+  if(copyCount)await trackMany(s,result,'导入文件')
+  return result
+}
+// 资料库导入分两步：先列出候选（只给界面令牌，不暴露任意路径操作），确认后再移动或复制进资料库文件夹。
+let picked={files:new Map(),dirs:[]}
+async function libraryPick(s,a){
+  let files=a.files
+  if(!files){
+    const result=await dialog.showOpenDialog(win,{title:a.mode==='folder'?'选择要收进资料库的文件夹':'选择要收进资料库的文件',defaultPath:s.root,
+      properties:a.mode==='folder'?['openDirectory']:['openFile','multiSelections']})
+    if(result.canceled)return []
+    files=result.filePaths
+  }
+  picked={files:new Map(),dirs:[]}
+  const out=[],queue=(files||[]).map(f=>({abs:f,hint:path.basename(f)}))
+  while(queue.length&&out.length<3000){
+    const {abs,hint}=queue.shift()
+    let st
+    try{st=await fs.lstat(abs)}catch{continue}
+    if(st.isSymbolicLink()||ignored(path.basename(abs)))continue
+    if(st.isDirectory()){
+      if(!inside(s.root,abs))picked.dirs.push(abs)
+      for(const name of (await fs.readdir(abs)).sort())queue.push({abs:path.join(abs,name),hint:hint+'/'+name})
+      continue
+    }
+    if(!st.isFile())continue
+    const real=await fs.realpath(abs)
+    let rel=''
+    if(inside(s.root,real)){
+      try{rel=relative(path.relative(s.root,real),false)}catch{continue}
+    }
+    const token=randomUUID()
+    picked.files.set(token,{abs:real,rel,size:st.size})
+    out.push({token,name:path.basename(abs),hint:hint.replaceAll('\\','/'),rel,external:!rel,size:st.size})
+  }
+  if(a.hash!==false)await batch(out,4,async f=>{try{f.hash=await digest(picked.files.get(f.token).abs)}catch{}})
+  return out
+}
+async function libraryPlace(s,a){
+  const placed=[],errors=[],move=a.mode==='move'
+  for(const {token,dir} of a.items||[]){
+    const p=picked.files.get(token)
+    if(!p){errors.push('选择已过期，请重新导入');continue}
+    if(p.rel){placed.push({token,path:p.rel});continue}
+    const name=path.basename(p.abs)
+    try{
+      const folder=relative(dir,false)
+      await ensureDirectories(s.root,[folder])
+      const dot=name.lastIndexOf('.'),stemName=dot>0?name.slice(0,dot):name,suffix=dot>0?name.slice(dot):''
+      let rel,dest
+      for(let n=1;n<1000;n++){
+        rel=join(folder,n===1?name:stemName+' ('+n+')'+suffix)
+        dest=await resolveIn(s.root,rel,{missing:true,allowRoot:false})
+        if(!await exists(dest))break
+        dest=null
+      }
+      if(!dest)throw Error('没有可用的文件名')
+      const st=await fs.stat(p.abs)
+      if(st.size!==p.size)throw Error('选择后文件已变化')
+      if(move){
+        try{await fs.rename(p.abs,dest)}
+        catch(e){
+          if(e.code!=='EXDEV')throw e
+          await fs.copyFile(p.abs,dest,fs.constants.COPYFILE_EXCL)
+          if((await fs.stat(dest)).size!==st.size){await fs.unlink(dest).catch(()=>{});throw Error('复制不完整，原文件未动')}
+          await fs.unlink(p.abs)
+        }
+      }else await fs.copyFile(p.abs,dest,fs.constants.COPYFILE_EXCL)
+      picked.files.set(token,{...p,abs:dest,rel})
+      placed.push({token,path:rel})
+    }catch(e){errors.push(name+'：'+(e.code==='EBUSY'||e.code==='EPERM'?'文件正被其他程序占用':e.message))}
+  }
+  // 移动整个文件夹后，删掉已经空了的原文件夹（只删空目录）。
+  if(move)for(const d of [...picked.dirs].reverse())await fs.rmdir(d).catch(()=>{})
+  await trackMany(s,placed.map(f=>f.path),'收进资料库')
+  return {placed,errors}
+}
+async function libraryTrash(s,a){
+  const folder=libraryConfig(s.rows()).folder
+  let n=0
+  for(const p of a.paths||[]){
+    if(!under(p,folder)||p.toLowerCase()===folder.toLowerCase())continue
+    if(s.rows().some(r=>r.kind==='item'&&r.path===p&&!(a.ids||[]).includes(r.id)))continue
+    if(revisions.isDocument(p))await track(s,p,'移到回收站前保留')
+    try{await shell.trashItem(await resolveIn(s.root,p,{allowRoot:false}));n++}catch{}
+  }
+  return n
 }
 async function saveChanges(s,a) {
   for(const c of a.changes){
     const d=c.data
+    if(d?.kind==='fileRevision'||s.row(c.id||d?.id)?.kind==='fileRevision'){
+      const existing=s.heads(d?.id).some(h=>JSON.stringify(s.versions.get(d?.id)?.get(h)?.data)===JSON.stringify(d))
+      if(!a.resolve||!existing||s.heads(d.id).length<2)throw Error('请从文件历史管理原件版本')
+      await revisions.checkedBlob(s,d)
+    }
     if(!d)continue
     const old=s.row(d.id)
     if(d.kind==='project'&&JSON.stringify(old?.roots)!==JSON.stringify(d.roots)){
@@ -154,6 +317,8 @@ async function saveChanges(s,a) {
     }
   }
   await s.commit(a.changes,a.label,!!a.resolve)
+  for(const {data} of a.changes)if(data?.kind==='group'&&!a.restore&&!a.resolve)
+    await trackMany(s,data.versions.map(v=>v.path),'登记文件版本')
   return current()
 }
 async function dispatch(action,a) {
@@ -165,15 +330,39 @@ async function dispatch(action,a) {
     case 'snapshot':await s.refresh(!!a.full);return !a.full&&s.stamp===a.stamp?null:current()
     case 'history':return {versions:s.history(a.id),heads:s.heads(a.id)}
     case 'save':return saveChanges(s,a)
+    case 'vault':return vault(s,a,{prefs,savePrefs,chooseFolder,profile,confirm,shell,track:(p,label)=>track(s,p,label,true)})
+    case 'fileHistory':return revisions.timeline(s,a.path)
+    case 'recordMany':{
+      if(!Array.isArray(a.paths)||!a.paths.length||a.paths.length>30000)throw Error('请选择 1 至 30000 份文件')
+      const result=await revisions.captureBatch(s,a.paths,{manual:true})
+      monitor?.sync()
+      return {snapshot:current(),...result}
+    }
+    case 'recordFile':
+    case 'restoreFile':
+    case 'watchFile':{
+      if(action==='recordFile')await revisions.capture(s,a.path,{note:a.note,source:'manual',label:'手动保存版本'})
+      if(action==='restoreFile')await revisions.restore(s,a)
+      if(action==='watchFile')await revisions.setTracking(s,a.path,!!a.tracking)
+      monitor?.sync()
+      return {snapshot:current(),history:await revisions.timeline(s,a.path)}
+    }
+    case 'wordChanges':return require('./word-changes.cjs').wordChanges(await bytesFor(s,a))
+    case 'officePdf':return toPdf(await bytesFor(s,a),extensionFor(s,a))
     case 'scan':return scan(s.root,a.folders||[''],{recursive:!!a.recursive,dirsOnly:a.dirsOnly,limit:Math.min(a.limit||30000,150000)})
     case 'stats':return fingerprints(s.root,a.paths,a.full)
     case 'choose':return importFiles(s,a)
-    case 'drop':return importFiles(s,a,true)
-    case 'copy':return copyInto(s.root,await Promise.all(a.paths.map(p=>resolveIn(s.root,p))),a.directory)
+    case 'drop':return a.mode==='library'?libraryPick(s,{files:a.files,hash:true}):importFiles(s,a,true)
+    case 'libraryPick':return libraryPick(s,a)
+    case 'libraryPlace':return libraryPlace(s,a)
+    case 'libraryTrash':return libraryTrash(s,a)
+    case 'copy':return trackMany(s,await copyInto(s.root,await Promise.all(a.paths.map(p=>resolveIn(s.root,p))),a.directory),'复制文件')
     case 'mkdir':await ensureDirectories(s.root,a.paths);return true
     case 'newFile':{
       if(!/\.(txt|md|csv)$/i.test(a.path))throw Error('请使用 txt、md 或 csv 扩展名')
-      return makeFile(s.root,a.path,String(a.body||''))
+      const created=await makeFile(s.root,a.path,String(a.body||''))
+      await track(s,created,'新建文件')
+      return created
     }
     case 'paste':{
       const img=clipboard.readImage()
@@ -186,13 +375,22 @@ async function dispatch(action,a) {
       if(item?.kind!=='item'||p?.kind!=='project'||!a.name.toLowerCase().endsWith('.docx'))throw Error('需要项目及 DOCX 模板')
       const raw=await readSmall(await resolveIn(s.root,item.path),32*1024*1024)
       const fields={...p.custom,'项目名称':p.name,'项目编号':p.code,'委托单位':p.client,'项目地点':p.address,'负责人':p.owner,'阶段':p.stage,'开始日期':p.start,'截止日期':p.due,'日期':day()}
-      return makeFile(s.root,join(p.roots[0],part(a.name)),fillTemplate(raw,fields))
+      const created=await makeFile(s.root,join(p.roots[0],part(a.name)),fillTemplate(raw,fields))
+      await track(s,created,'由模板生成')
+      return created
     }
-    case 'move':await moveBatch(s,a.moves,a.label||'移动文件');return current()
-    case 'undo':await undoMove(s,a.id);return current()
-    case 'saveVersion':{const r=await saveVersion(s,a.project,a.path,a.note);return {path:r.path,snapshot:current()}}
-    case 'doc':return readDocument(s.root,a.path)
-    case 'binary':return readSmall(await resolveIn(s.root,a.path,{allowRoot:false}),Math.min(128*1024*1024,a.limit||80*1024*1024))
+    case 'move':{
+      await trackMany(s,a.moves.filter(m=>revisions.isDocument(m.from)).map(m=>m.from),'移动前保留')
+      await moveBatch(s,a.moves,a.label||'移动文件');monitor?.sync();return current()
+    }
+    case 'undo':await undoMove(s,a.id);monitor?.sync();return current()
+    case 'saveVersion':{
+      const r=await saveVersion(s,a.project,a.path,a.note)
+      await trackMany(s,[a.path,r.path],'存为版本副本')
+      return {path:r.path,snapshot:current()}
+    }
+    case 'doc':return a.ref?documentBytes(await bytesFor(s,a,48*1024*1024),extensionFor(s,a)):readDocument(s.root,a.path)
+    case 'binary':return bytesFor(s,a,Math.min(128*1024*1024,a.limit||80*1024*1024))
     case 'chunk':return snippet(s.root,a.path,a.start,a.length)
     case 'thumb':{
       const file=await resolveIn(s.root,a.path)
@@ -205,6 +403,7 @@ async function dispatch(action,a) {
       if(!(await fs.stat(file)).isDirectory()&&!/\.(txt|md|pdf|docx?|xlsx?|pptx?|csv|jpg|jpeg|png|bmp|gif|tiff?|webp|dwg|dxf|wps|zip|7z|json|geojson|kml|kmz|shp|mp3|mp4|mov|mkv|wav|svg|psd|obj|stl|fbx|odt|ods|odp)$/i.test(file)){
         shell.showItemInFolder(file);return true
       }
+      if(revisions.isDocument(a.path)&&(await fs.stat(file)).isFile())await track(s,a.path,'打开编辑前保留')
       const error=await shell.openPath(file)
       if(error)throw Error(error)
       return true
@@ -218,6 +417,7 @@ async function dispatch(action,a) {
     case 'clipboard':clipboard.writeText(String(a.text));return true
     case 'export':return exported(s,a)
     case 'settings':{
+      if(typeof a.autoHistory==='boolean'){prefs.autoHistory=a.autoHistory;startMonitor()}
       if(a.theme){prefs.theme=a.theme;syncWindowChrome()}
       if(a.device?.trim()){prefs.device=a.device.trim().slice(0,60);s.device=prefs.device}
       if(['read','write','off'].includes(a.agent)){
@@ -257,6 +457,14 @@ function syncWindowChrome(){
 }
 async function launch(){
   await setup()
+  startMonitor()
+  let closing=false
+  app.on('before-quit',event=>{
+    if(!monitor||closing)return
+    if(!monitor.timers.size&&!monitor.inFlight.size){monitor.close();return}
+    event.preventDefault();closing=true
+    monitor.flush().catch(()=>{}).finally(()=>{monitor.close();app.quit()})
+  })
   session.defaultSession.setPermissionRequestHandler((_wc,_perm,cb)=>cb(false))
   session.defaultSession.setPermissionCheckHandler(()=>false)
   session.defaultSession.webRequest.onBeforeRequest((details,cb)=>{

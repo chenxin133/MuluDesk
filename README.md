@@ -4,6 +4,13 @@ Windows x64 项目和文件工作台。代码按 MIT 许可提供，采用 [Elec
 
 用户指南见 [使用指南](docs/使用指南.md)，公开功能对照和限制见 [功能核对](docs/功能核对.md)。本地生成的免安装包在 `release`。首选直接使用完整解压的程序目录。
 
+## 0.2.0 文档工作流
+
+- 在「知识库 → Obsidian」连接本地仓库，按标题、正文或标签搜索，查看双链、反向链接和嵌入图片，直接编辑 Markdown。
+- 用空格预览 Word、Excel 或 PDF。内置阅读器可离线使用。已安装 Microsoft Office 时，可对可信文件选择「Office 原版式」生成打印页面。
+- 在「文件历史」保存首版，按时间回溯原件，对照上一次保存或工作文件。可导出原件、CSV 记录、HTML 高亮报告和文本差异。
+- 从旧版升级前先备份记录和资料。使用同一工作区的设备请一并升级。自动记录范围、比较限制及恢复步骤见[使用指南](docs/使用指南.md)。
+
 ## 开发与构建
 
 在 Windows x64 使用 Node.js 22.13 或更新的兼容版本和 npm。需要联网下载安装依赖和官方 Electron 运行时。锁文件固定本次构建所用版本。默认开发配置与正式版共享本机资料路径，开发时建议在新建的空目录设置专用 `MULU_TEST_DATA`。
@@ -22,8 +29,15 @@ npm.cmd start
 node tests/e2e.cjs
 node tests/views.cjs
 node tests/previews.cjs
+node tests/library.cjs
+node tests/obsidian.cjs
+node tests/workbook.cjs
+node tests/pdf-viewer.cjs --stress
+node tests/history.cjs
 npm.cmd run package
 ```
+
+`npm.cmd run package` 会先重新构建，再生成 Windows 包、源码包和 SHA256SUMS.txt。安装了 Microsoft Word 的电脑还可以运行 `node tests/history.cjs --office` 核对打印版式比较。
 
 测试只使用独立的临时根或 `.checks`。桌面回归会打开并关闭木录窗口，目录对话框指向自动生成的样本。`tests/launch.cjs` 支持在环境中指定 `MULU_TEST_EXE` 改测打包版。`MULU_TOOL_EXE` 用于单独验证打包的 MCP 服务。发布脚本从指定源码目录收集文件，不包含测试数据、网盘资料、账号、用户配置或 node_modules。
 
@@ -32,6 +46,8 @@ npm.cmd run package
 - `core/store.cjs` 实现多副本的不可变修订、并发检测和历史恢复。
 - `core/paths.cjs`、`core/files.cjs` 管理工作区相对路径、实体移动和引用重定向。
 - `core/documents.cjs`、`core/export.cjs` 处理正文提取、模板字段、交付清单与备份。
+- `core/revisions.cjs`、`core/revision-monitor.cjs` 负责原件快照、跟踪与恢复，`core/comparison.cjs` 负责差异计算与导出。
+- `core/obsidian.cjs` 和 `ui/obsidian.jsx` 处理本机仓库，`ui/word.jsx`、`ui/workbook.jsx`、`ui/pdf-viewer.jsx` 提供本地预览。
 - `core/main.cjs`、`core/preload.cjs` 提供本地窗口、沙盒内的界面及受限文件调用。
 - `core/mcp.cjs` 使用官方 MCP SDK，启动时读取本机授权，每次请求重新核对。
 - `ui/graph.mjs`、`ui/board.jsx` 是目录导图和关系编辑，`ui/spatial.js`、`ui/map.jsx` 是空间处理与离线地图。
@@ -41,6 +57,6 @@ npm.cmd run package
 
 一个工作区有一个 UUID。一个 JSON 文件对应一次批量修改，路径为 `_木录数据/记录/<UUID>.json`。每项变更包含记录标识、原有分支编号和完整的新值。移除时写入空值。没有被后续版本引用的分支是当前版本。同一条记录如果产生多个并行分支，主界面显示其中一份并标明待核对，所有分支由同步中心保留。合并后写入一条引用全部分支的新记录。校验值用于发现损坏，不能代替访问控制。
 
-第一版不自动清理历史。操作越多，首次打开需要读取的 JSON 越多。数据文件与配置保持分离，路径、主题、客户端权限等本机设置存入 `%APPDATA%\MuluDesk`。需要备份或迁移请参考用户指南。
+原件快照按 SHA-256 去重，存放在 `_木录数据/文件版本`。程序不自动清理历史。操作越多，首次打开需要读取的 JSON 越多。数据文件与配置保持分离，路径、主题、客户端权限等本机设置存入 `%APPDATA%\MuluDesk`。需要备份或迁移请参考用户指南。
 
 第三方软件独立授权，完整许可由 `tools/notices.mjs` 按构建输入汇总。源码包与程序包均含 THIRD-PARTY-NOTICES.txt，程序另带 Chromium、字库等原始许可。

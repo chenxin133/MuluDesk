@@ -24,12 +24,7 @@ function suggestions(files,groups=[]) {
   }
   return [...buckets.values()].filter(b=>b.versions.length>1).map(b=>({...b,versions:b.versions.sort((a,b)=>a.mtime-b.mtime||a.path.localeCompare(b.path,'zh-CN',{numeric:true}))}))
 }
-function libraryGuess(path) {
-  const name=basename(path).replace(/\.[^.]*$/,'')
-  const code=name.match(/(?:GB|DB\d{2,6}|CH|JGJ?|HJ|DL|SL|NY|LY|CJJ|JT|JC|DZ|HY|TD|QX|T[/_-]?[A-Z]+)(?:[\/_ -]?T)?\s*\d+(?:\.\d+)?[—– -]\d{2,4}/i)?.[0]
-  const type=code?'规范标准':/^(tiff?|jpeg|jpg|png|webp|bmp)$/i.test(ext(path))?'影像资料':/模板/.test(name)?'报告模板':'数据资料'
-  return {name:name.replace(code||'','').replace(/^[-_ ]+/,'')||name,path,type,code:(code||'').replace(/^GB[ _-]?T/i,'GB/T').replace(/[—–]/,'-'),status:code?'待核实':'',category:''}
-}
+const {libraryGuess}=require('./library.cjs')
 const templates=[
   ['遥感科研','立项/数据准备/算法研发/验证分析/成果交付/验收归档','01 项目依据|02 原始资料|03 处理与分析|04 验证记录|05 成果交付'],
   ['技术投标','商机跟进/标书编制/内部审查/投标/归档','01 招标文件|02 资格材料|03 技术方案|04 商务报价|05 审核记录|06 递交文件'],

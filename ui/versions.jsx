@@ -1,36 +1,18 @@
 import React,{useState,useMemo,useEffect} from 'react'
-import {diffLines} from 'diff'
 import {useApp,useLoad,uid,basename,day,md,size,time,match,cx,stem,suggestions,Btn,Badge,Blank,Icon,Search,Msg,Modal,Field,Select,Check,PathLink,Actions,Loader,FileIcon,useFields} from './kit'
+import {LineDiff,Difference} from './diff-view'
+import {TrackedFiles} from './file-history'
 export function Changes({left,right}){
-  const parts=useMemo(()=>diffLines(left.slice(0,100000),right.slice(0,100000),{timeout:1000,maxEditLength:4000}),[left,right])
-  return <>{(left.length>100000||right.length>100000)&&<Msg tone="warning">仅对比前 10 万字符</Msg>}
-    {!parts?<Msg>差异较大，请分别查看两份内容。</Msg>:<pre className="changes">{parts.map((v,i)=><span key={i} className={v.added?'added':v.removed?'deleted':''}>{v.value.split(/\n/).map((line,j,arr)=>j===arr.length-1&&!line?'':(v.added?'＋ ':v.removed?'－ ':'　 ')+line+'\n').join('')}</span>)}</pre>}</>
+  return <LineDiff left={left} right={right}/>
 }
 function Compare({versions}){
-  const [a,l]=useState(versions[0].path),[b,r]=useState(versions.at(-1).path)
-  const {call}=useApp()
+  const [a,l]=useState(versions.at(-2).path),[b,r]=useState(versions.at(-1).path)
   const options=versions.map((v,i)=>[v.path,'V'+(i+1)+' · '+basename(v.path)])
-  const {data,loading,error}=useLoad(async()=>{
-    const metadata=await call('stats',{paths:[a,b],full:true})
-    if(metadata.some(v=>v.missing))throw Error('文件尚未完整同步，无法比较')
-    const texts=await Promise.all([a,b].map(async p=>{
-      try{
-        if(/\.pdf$/i.test(p)){
-          const {pdfText}=await import('./preview')
-          return await pdfText(p,call)
-        }
-        return (await call('doc',{path:p})).text
-      }catch{return null}
-    }))
-    return {metadata,texts}
-  },[a,b])
-  return <Modal title="版本对比" width={880} footer={false}><div className="flow">
+  const side=path=>({path,label:options.find(v=>v[0]===path)[1]})
+  return <Modal title="版本对比" width={1160} footer={false} className="group-comparison">
     <div className="form-grid"><Field label="基准版本"><Select value={a} onChange={l} options={options}/></Field><Field label="对比版本"><Select value={b} onChange={r} options={options}/></Field></div>
-    {loading?<Loader text="正在核对文件内容…"/>:error?<Msg tone="warning">{error}</Msg>:a===b?<Msg>请选择两个不同版本。</Msg>:data&&<>
-      <Msg tone={data.metadata[0].hash===data.metadata[1].hash?'ok':'warning'}>{data.metadata[0].hash===data.metadata[1].hash?'文件字节完全一致':'文件字节不同'} · {data.metadata.map(m=>size(m.size)).join(' / ')}</Msg>
-      {data.texts.every(v=>v!=null&&v.length>0)?<><small>文本比较不包含排版、图片或批注。红色为删除，绿色为新增。</small><Changes left={data.texts[0]} right={data.texts[1]}/></>:<Msg>此格式仅比较文件内容校验值，无法提取两份可比较的正文。</Msg>}
-    </>}
-  </div></Modal>
+    {a===b?<Msg>请选择两个不同版本。</Msg>:<Difference key={a+'|'+b} left={side(a)} right={side(b)} name={basename(b)+'_版本对比'}/>}
+  </Modal>
 }
 export function GroupEditor({p,row,paths=[],suggestion}){
   const {get,save,close,call,remove,busy,show}=useApp()
@@ -138,7 +120,7 @@ function Verify({row,delivery=false}){
   </Modal>
 }
 export function Versions({p}){
-  const {get,show,edit,call,apply,tick,save,history,preview,go,view,msg}=useApp()
+  const {get,show,edit,call,apply,tick,save,history,fileHistory,preview,go,view,msg}=useApp()
   const groups=get('group',p.id),deliveries=get('delivery',p.id)
   const [q,query]=useState(''),[verTick,bump]=useState(0)
   const {data,error,loading}=useLoad(()=>call('scan',{folders:p.roots,recursive:true}),[p.id,tick,verTick])
@@ -156,6 +138,7 @@ export function Versions({p}){
     {error&&<Msg tone="warning">{error}</Msg>}
     {candidates.length>0&&<div className="panel pad flow"><h3>可能属于同一文档的版本 <Badge>{candidates.length}</Badge></h3><small>根据同一目录中的文件名推测。确认后才登记，默认按修改时间排列。</small>
       {candidates.filter(c=>match(c,q)).map((c,i)=><div key={i} className="row line-item"><Icon name="Files"/><b className="grow truncate">{c.name}</b><span>{c.versions.length} 份</span><Btn small onClick={()=>show(<GroupEditor p={p} suggestion={c}/>)}>核对并成组</Btn></div>)}</div>}
+    <TrackedFiles project={p} compact query={q}/>
     <h3>版本组 <Badge>{groups.length}</Badge></h3>
     {!groups.length&&<Blank icon="Layers3" title="还没有版本组" hint="在文件页多选同一文档的不同版本，或在这里建立版本组。"/>}
     {groups.filter(g=>match(g,q)).map(g=><div className="panel" key={g.id}>
@@ -170,6 +153,7 @@ export function Versions({p}){
         return <div key={v.path} className="row version-line"><Badge>V{i+1}</Badge><div className="grow"><PathLink path={v.path}/><small>{v.body||v.path}</small></div>
           {final&&<Badge icon="BadgeCheck" tone="green">定稿</Badge>}<Badge>{v.status||'草稿'}</Badge><span className="muted">{size(latest?.size||v.size)}</span>
           {!latest&&!loading?<Badge tone="red">未检出</Badge>:changed?<Badge tone="amber">需复核</Badge>:<small>{time(latest?.mtime)}</small>}
+          <Btn small kind="ghost" icon="History" title="文件历史" onClick={()=>fileHistory(v.path)}/>
           <Btn small kind="ghost" icon="CopyPlus" title="基于此文件存为新版本" onClick={()=>copyVersion(v.path)}/>
           {!final?<Btn small onClick={()=>save({...g,final:v.path},'确认定稿')}>设为定稿</Btn>:<Btn small icon="Package" onClick={()=>show(<DeliveryEditor p={p} paths={[v.path]}/>)}>打包</Btn>}
         </div>

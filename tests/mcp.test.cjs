@@ -21,6 +21,7 @@ test('MCP 客户端验证关闭、只读、写入、撤权、版本冲突与路�
     if(path.basename(profile).startsWith('mulu-mcp-')&&path.dirname(profile)===os.tmpdir())await fs.rm(profile,{recursive:true,force:true})
   })
   await client.connect(transport)
+  assert.equal(client.getServerVersion().version,require('../package.json').version)
   const call=async(name,args)=>client.callTool({name,arguments:args})
   const result=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,r.content[0].text);return JSON.parse(r.content[0].text)}
   assert.equal((await client.listTools()).tools.length,0)

@@ -1,0 +1,151 @@
+.pdf-reader {
+  display:flex;
+  flex-direction:column;
+  flex:1 1 auto;
+  gap:9px;
+  min-width:0;
+  min-height:245px;
+  width:100%;
+  height:clamp(275px,calc(100vh - 282px),76vh);
+}
+.pdf-tools,.pdf-toolset,.pdf-find {display:flex;align-items:center;gap:4px}
+.pdf-tools {flex-wrap:wrap;gap:5px 11px;color:var(--muted);font-size:.76rem}
+.pdf-toolset>span,.pdf-find>span {white-space:nowrap;font-variant-numeric:tabular-nums}
+.pdf-reader .pdf-tools select {min-height:29px;padding:3px 25px 3px 10px;font-size:.76rem}
+.pdf-reader .pdf-page-input[type=number] {
+  text-align:center;
+  width:53px;
+  min-height:29px;
+  padding:3px;
+  font-size:.76rem;
+  font-variant-numeric:tabular-nums;
+}
+.pdf-page-input::-webkit-inner-spin-button,.pdf-page-input::-webkit-outer-spin-button {appearance:none;margin:0}
+.pdf-find {
+  margin-left:auto;
+  min-width:min(245px,100%);
+  max-width:360px;
+  flex:1 1 auto;
+  padding:0 1px 0 9px;
+  border:1px solid var(--line-2);
+  border-radius:8px;
+}
+.pdf-reader .pdf-find>input[type=search] {
+  padding:3px 2px;
+  min-height:28px;
+  font-size:.75rem;
+  background:transparent;
+  border:0;
+  box-shadow:none;
+}
+.pdf-find:focus-within {border-color:var(--teal);box-shadow:0 0 0 2px color-mix(in srgb,var(--teal) 13%,transparent)}
+.pdf-find>.btn.small.icon-only {width:25px;min-height:25px}
+.pdf-content {display:flex;flex:1 1 auto;min-height:0;min-width:0;gap:9px}
+.pdf-outline {
+  flex:0 0 min(225px,29%);
+  overflow:auto;
+  padding:8px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  background:var(--surface);
+}
+.pdf-outline h3,.pdf-outline small {padding:5px 8px}
+.pdf-outline h3 {font-size:.8rem;font-weight:600}
+.pdf-outline button {
+  display:flex;
+  width:100%;
+  padding:7px;
+  justify-content:flex-start;
+  border-radius:6px;
+  font-size:.77rem;
+  text-align:left;
+}
+.pdf-outline button:enabled:hover {background:var(--tint);color:var(--teal)}
+.pdf-reader .pdf-scroll {
+  position:relative;
+  isolation:isolate;
+  flex:1 1 auto;
+  height:auto;
+  min-width:0;
+  min-height:0;
+  padding:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  overflow-anchor:none;
+  scrollbar-gutter:stable;
+  scrollbar-color:color-mix(in srgb,var(--muted) 55%,transparent) transparent;
+  background:color-mix(in srgb,var(--line-2) 72%,var(--rail));
+  border:1px solid var(--line);
+  border-radius:9px;
+}
+.pdf-reader .pdf-scroll:focus-visible {outline:2px solid var(--teal);outline-offset:1px}
+.pdf-stage {position:relative;overflow:clip}
+.pdf-sheet {
+  position:absolute;
+  background:white;
+  box-shadow:0 1px 3px #13152121,0 5px 18px #13152112;
+  color-scheme:only light;
+  overflow:clip;
+}
+.pdf-reader .pdf-scroll .pdf-sheet canvas {
+  display:block;
+  width:100%;
+  height:100%;
+  margin:0;
+  box-shadow:none;
+}
+.pdf-page-state {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  padding:14px;
+  color:#475364;
+}
+.pdf-page-state .loader {color:inherit}
+.pdf-unlock {max-width:420px;margin:28px auto}
+
+/* Transform the selectable text runs with exactly the same PDF viewport
+   as the bitmap. These custom properties and data attributes are supplied
+   by the bundled PDF.js TextLayer. They are scoped to this reader. */
+.pdf-reader .pdf-text-layer {
+  position:absolute;
+  inset:0;
+  text-align:initial;
+  overflow:clip;
+  line-height:1;
+  letter-spacing:normal;
+  word-spacing:normal;
+  transform-origin:0 0;
+  -webkit-text-size-adjust:none;
+  forced-color-adjust:none;
+  color:transparent;
+  --scale-round-x:1px;
+  --scale-round-y:1px;
+  --min-font-size:1;
+  --font-multiplier:calc(var(--total-scale-factor) * var(--min-font-size));
+}
+.pdf-text-layer[data-main-rotation="90"] {transform:rotate(90deg) translateY(-100%)}
+.pdf-text-layer[data-main-rotation="180"] {transform:rotate(180deg) translate(-100%,-100%)}
+.pdf-text-layer[data-main-rotation="270"] {transform:rotate(270deg) translateX(-100%)}
+.pdf-reader .pdf-text-layer :is(span,br) {
+  color:transparent;
+  position:absolute;
+  white-space:pre;
+  cursor:text;
+  transform-origin:0 0;
+  user-select:text;
+  font-size:calc(var(--font-multiplier) * var(--font-height,0px));
+  transform:rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1)) scale(calc(1 / var(--min-font-size)));
+}
+.pdf-text-layer mark {
+  font:inherit;
+  color:transparent;
+  padding:0;
+  background:rgb(255 211 57 / 51%);
+  border-radius:1px;
+}
+.pdf-text-layer mark.pdf-match-active {
+  background:rgb(255 134 35 / 56%);
+  outline:1px solid rgb(197 87 13 / 61%);
+}
+.pdf-text-layer ::selection {color:transparent;background:rgb(54 119 247 / 30%)}

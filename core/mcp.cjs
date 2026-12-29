@@ -11,7 +11,7 @@ const {readDocument}=require('./documents.cjs')
 const {templates}=require('./rules.cjs')
 const {fingerprints}=require('./files.cjs')
 const config=path.join(process.env.MULU_TEST_DATA||path.join(process.env.APPDATA||'','MuluDesk'),'本机设置.json')
-const server=new Server({name:'mulu-desk',version:'0.1.0'},{capabilities:{tools:{}}})
+const server=new Server({name:'mulu-desk',version:require('../package.json').version},{capabilities:{tools:{}}})
 let active=null
 const str=description=>({type:'string',description})
 const tool=(name,description,properties={},required=[],write=false)=>({
@@ -26,7 +26,7 @@ const editable={
   project:'code client owner address type stages stage progress body start due pinned archived parent color',
   task:'owner stage body priority start due done time endTime progress tags path parent depends',
   person:'org role category body phone email projects',review:'result date location stage attendees path body',
-  note:'body tags path parent',item:'path type code category effective status source tags body address projects',
+  note:'body tags path parent',item:'path type code category effective status source tags body address projects replacement',
   node:'type body path anchor url order color shared doc',link:'from to color',memo:'path body color'
 }
 const readTools=[
@@ -129,7 +129,7 @@ async function execute(ctx,name,a) {
       }else if(typeof value!=='string')throw Error('需要文本字段 '+key)
     }
     const defaults=({project:{stages:templates.at(-1).stages,stage:fields.stages?.[0]||templates.at(-1).stages[0],progress:0,type:'通用项目',color:'#2b5b84'},
-      task:{steps:[],priority:'中',progress:0},note:{body:''},person:{projects:[]},item:{type:'数据资料',projects:[]},node:{type:'topic'},review:{date:new Date().toLocaleDateString('sv-SE'),result:'待审'}})[kind]
+      task:{steps:[],priority:'中',progress:0},note:{body:''},person:{projects:[]},item:{type:'收集的数据',projects:[]},node:{type:'topic'},review:{date:new Date().toLocaleDateString('sv-SE'),result:'待审'}})[kind]
     data={...defaults,kind,id:randomUUID(),name:a.name,project:a.project,...old,...fields}
     if(kind==='project'&&!old){
       if(!data.roots?.length)throw Error('需要项目目录 roots')

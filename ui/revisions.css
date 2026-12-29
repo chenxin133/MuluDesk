@@ -1,0 +1,86 @@
+.modal.file-history,.modal.group-comparison{height:min(930px,calc(100vh - 56px))}
+.file-history>.modal-body,.group-comparison>.modal-body{flex:1;display:flex;flex-direction:column;gap:12px;overflow:auto}
+.file-history>header,.file-history>footer{padding:12px 18px}
+.file-history>header .grow{min-width:0}
+.file-history>header h2,.file-history>header p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.working-copy{padding:10px 12px;border-radius:9px;background:var(--surface);border:1px solid var(--line)}
+.working-copy input{width:min(245px,26vw);min-width:136px;flex:1;max-width:305px}
+.working-copy b,.tracked-head b{font-size:.81rem}
+.revision-grid{display:grid;grid-template-columns:248px minmax(0,1fr);flex:1;min-height:295px;gap:16px}
+.timeline{min-width:0;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line-2);border-radius:9px;background:var(--surface)}
+.timeline-top{padding:11px 12px;position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);font-size:.8rem;z-index:1}
+.timeline-entry{padding:12px 12px 11px 14px;display:flex;flex-direction:column;align-items:stretch;gap:4px;width:100%;text-align:left;border-bottom:1px solid var(--line);border-left:3px solid transparent}
+.timeline-entry:hover,.tracked-file:hover{background:var(--hover)}
+.timeline-entry .row{min-width:0;font-size:.79rem}
+.timeline-entry.selected{background:var(--tint);border-left-color:var(--teal)}
+.timeline-entry.selected b,.timeline-entry.selected .truncate.grow{color:var(--teal)}
+.entry-note,.revision-note{font-size:12px;line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap;max-height:58px;overflow:auto;color:var(--muted)}
+.entry-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.revision-content,.difference,.line-diff,.visual-compare{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+.revision-content{overflow:auto;padding-right:3px}
+.revision-content>.row{font-size:.8rem}
+.revision-content>.row select{font-size:.77rem;min-height:30px}
+.revision-content>.difference,.group-comparison .difference,.difference .line-diff,.difference .visual-compare{flex:1}
+.revision-content .difference{min-height:230px}
+.first-version{padding:22px;background:var(--surface);border-radius:9px;overflow-wrap:anywhere}
+.first-version code{font-size:12px;word-break:break-all;color:var(--muted)}
+.diff-summary{font-size:.75rem}
+.line-diff{gap:0;min-height:130px}
+.diff-actions{font-size:.76rem;padding:2px 0 9px;line-height:26px}
+.diff-actions .check{font-size:.75rem}
+.diff-head,.change-row,.page-labels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.diff-head,.page-labels{background:var(--surface);border:1px solid var(--line-2);border-radius:8px 8px 0 0;font-size:.75rem}
+.diff-head b,.page-labels b{padding:7px 12px}
+.diff-head b+b,.page-labels b+b{border-left:1px solid var(--line-2)}
+.diff-rows{position:relative;flex:1;min-height:100px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line-2);border-top:0;border-radius:0 0 8px 8px;scroll-behavior:smooth}
+.diff-rows+.row{margin-top:7px}
+.change-row{border-bottom:1px solid var(--line)}
+.change-row.active{outline:2px solid var(--teal);outline-offset:-2px}
+.change-cell{display:grid;grid-template-columns:38px minmax(0,1fr);font:13px/1.75 Consolas,'Microsoft YaHei',monospace;min-height:32px;tab-size:3;user-select:text}
+.change-cell+.change-cell{border-left:1px solid var(--line-2)}
+.change-cell .line-number{color:var(--muted);user-select:none;font-size:11px;text-align:right;padding:6px 6px 4px 0;background:color-mix(in srgb,var(--muted) 5%,transparent)}
+.change-cell .line-text{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;padding:5px 9px}
+.change-cell.empty{background:var(--surface)}
+.change-cell.deleted,.change-cell.added{color:var(--strong)}
+.change-cell.deleted{background:var(--rose)}
+.change-cell.added{background:var(--green-bg)}
+.change-cell.deleted mark,.change-cell.added mark{color:var(--strong);padding:1px 0;font-weight:650;border-radius:2px}
+.change-cell.deleted mark{background:color-mix(in srgb,var(--danger) 29%,transparent)}
+.change-cell.added mark{background:color-mix(in srgb,var(--green) 28%,transparent)}
+.unchanged-gap{padding:3px;background:var(--surface);text-align:center;color:var(--muted);font-size:11px}
+.diff-actions .plus,.diff-summary .plus,.page-labels b+b{color:var(--green)}
+.diff-actions .minus,.page-labels b:first-child{color:var(--danger)}
+.difference>small,.visual-compare>small{font-size:.72rem}
+.visual-compare input[type=number]{width:66px;font-size:.75rem;min-height:29px;padding:3px 5px}
+.visual-compare .page-labels{margin-bottom:-10px}
+.page-pair{overflow:auto;flex:1;min-height:120px;border:1px solid var(--line-2);border-top:0;overscroll-behavior:contain}
+.page-pair canvas{display:block;width:100%;height:auto}
+.page-pair.enlarged canvas{width:190%}
+.history-content>.difference{height:100%;min-height:200px}
+.tracked-head{padding:11px 16px}
+.tracked-file{width:100%;display:flex;gap:12px;padding:10px 16px;border-top:1px solid var(--line);text-align:left}
+.tracked-file b,.tracked-file small{display:block;line-height:1.6}
+.tracked-file b{font-size:.81rem}
+.tracked-file small{font-size:.73rem}
+.tracked-empty{font-size:.77rem;padding:0 16px 14px}
+.file-table th:last-child{width:178px}
+.layer:not([inert])~.toast{bottom:auto;top:8px;right:50%;transform:translateX(50%);max-width:min(60vw,610px)}
+.layer:not([inert])~.toast:not(.bad){pointer-events:none}
+.file-history>.modal-body>.loader{margin:auto}
+.revision-content .working-change{font-size:.75rem;color:var(--warn)}
+@media(max-width:1150px){
+  .revision-grid{grid-template-columns:213px minmax(0,1fr);gap:12px}
+  .working-copy{gap:6px}.working-copy input{max-width:200px}
+  .working-copy .row small{max-width:120px}
+  .working-copy>.grow{display:none}
+  .diff-head b,.page-labels b{padding:6px 8px}
+  .change-cell{grid-template-columns:32px minmax(0,1fr);font-size:12px}
+  .file-history .modal-body{padding:10px 13px}
+}
+@media(max-height:740px){
+  .modal.file-history,.modal.group-comparison{height:calc(100vh - 30px)}
+  .file-history>header,.file-history>footer{padding:8px 14px}
+  .working-copy{padding:7px 10px}
+  .revision-content,.difference,.visual-compare{gap:6px}
+  .visual-compare .page-labels{margin-bottom:-6px}
+}
