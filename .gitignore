@@ -1,0 +1,8 @@
+node_modules/
+build/
+release/
+.checks/
+tools/modules.json
+*.log
+_木录数据/
+.env

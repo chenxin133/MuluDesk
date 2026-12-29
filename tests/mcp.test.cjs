@@ -1,0 +1,52 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os')
+const {Client}=require('@modelcontextprotocol/sdk/client/index.js')
+const {StdioClientTransport}=require('@modelcontextprotocol/sdk/client/stdio.js')
+const {demo}=require('../core/demo.cjs')
+test('MCP 客户端验证关闭、只读、写入、撤权、版本冲突与路径边界',async t=>{
+  const profile=await fs.mkdtemp(path.join(os.tmpdir(),'mulu-mcp-'))
+  const root=path.join(profile,'测试资料')
+  const s=await demo(root,'测试')
+  const config=path.join(profile,'本机设置.json')
+  const grant=mode=>fs.writeFile(config,JSON.stringify({agent:{mode,root,space:s.space},device:'设备'}))
+  await grant('off')
+  const exe=process.env.MULU_TOOL_EXE
+  const script=exe?path.join(path.dirname(exe),'resources','app','build','mcp.cjs'):path.join(__dirname,'..','build','mcp.cjs')
+  const env={...process.env,MULU_TEST_DATA:profile}
+  if(exe)env.ELECTRON_RUN_AS_NODE='1'
+  const cmd=process.env.MULU_TOOL_CMD
+  const transport=new StdioClientTransport({command:cmd?'cmd.exe':exe||process.execPath,args:cmd?['/d','/s','/c','"'+cmd+'"']:[script],env,stderr:'pipe'})
+  const client=new Client({name:'木录测试客户端',version:'1.0'})
+  t.after(async()=>{
+    await client.close()
+    if(path.basename(profile).startsWith('mulu-mcp-')&&path.dirname(profile)===os.tmpdir())await fs.rm(profile,{recursive:true,force:true})
+  })
+  await client.connect(transport)
+  const call=async(name,args)=>client.callTool({name,arguments:args})
+  const result=async(name,args)=>{const r=await call(name,args);assert.ok(!r.isError,r.content[0].text);return JSON.parse(r.content[0].text)}
+  assert.equal((await client.listTools()).tools.length,0)
+  await grant('read')
+  assert.equal((await client.listTools()).tools.length,7)
+  assert.equal((await result('list_projects',{})).total,4)
+  const proj=await result('get_project',{project:'demo-a'})
+  assert.equal(proj.project.name,'【模拟】星云公园绿地规划')
+  assert.ok((await result('list_files',{project:'demo-a',recursive:true,query:'报告'})).total>=2)
+  const doc=await result('read_document',{path:'01 模拟项目_Alpha/03 评审交付/模拟评审纪要.md'})
+  assert.ok(doc.text.includes('补充随机样点记录表'))
+  assert.equal((await call('read_document',{path:'../本机设置.json'})).isError,true)
+  assert.equal((await call('read_document',{path:'收件箱/模拟待归档清单.txt'})).isError,true)
+  const create={kind:'note',name:'联调记录',project:'demo-a',fields:{body:'第一版'}}
+  assert.equal((await call('create_record',create)).isError,true)
+  await grant('write')
+  assert.equal((await client.listTools()).tools.length,10)
+  const newRow=await result('create_record',create)
+  const update={id:newRow.id,heads:newRow._heads,fields:{body:'第二版'}}
+  await result('update_record',update)
+  assert.equal((await call('update_record',update)).isError,true)
+  assert.equal((await result('get_record',{id:newRow.id})).body,'第二版')
+  assert.equal((await result('record_history',{id:newRow.id})).total,2)
+  await grant('off')
+  assert.equal((await call('list_projects',{})).isError,true)
+  assert.equal((await call('create_record',create)).isError,true)
+  await s.refresh()
+  assert.equal(s.row(newRow.id).body,'第二版')
+})
