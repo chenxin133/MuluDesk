@@ -85,6 +85,7 @@ if(!process.argv.includes('--dir')){
   hashes.push(await pack(path.join(release,source+'.zip'),async zip=>{
     for(const dir of ['core','ui','tools','tests','docs'])await addTree(zip,dir,source+'/'+dir,f=>f!=='modules.json')
     for(const file of ['.gitignore','LICENSE','README.md','package.json','package-lock.json'])zip.addFile(file,source+'/'+file)
+    if(native.existsSync('cloud-credentials.json'))zip.addFile('cloud-credentials.json',source+'/cloud-credentials.json')
     zip.addBuffer(Buffer.from(third),source+'/THIRD-PARTY-NOTICES.txt')
   }))
   await fs.writeFile(path.join(release,'SHA256SUMS.txt'),hashes.join('\n')+'\n')

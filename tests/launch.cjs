@@ -5,7 +5,7 @@ async function openApp(options={}){
   const profile=path.resolve(root,'.checks',options.profile||'preview')
   const report=path.resolve(root,'.checks','reports')
   await fs.mkdir(profile,{recursive:true});await fs.mkdir(report,{recursive:true})
-  const env={...process.env,MULU_TEST_DATA:profile}
+  const env={...process.env,MULU_TEST_DATA:profile,...(options.env||{})}
   delete env.ELECTRON_RUN_AS_NODE
   const exe=options.exe||process.env.MULU_TEST_EXE
   const app=await _electron.launch({

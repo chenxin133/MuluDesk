@@ -4,6 +4,12 @@ Windows x64 项目和文件工作台。代码按 MIT 许可提供，采用 [Elec
 
 用户指南见 [使用指南](docs/使用指南.md)，公开功能对照和限制见 [功能核对](docs/功能核对.md)。本地生成的免安装包在 `release`。首选直接使用完整解压的程序目录。
 
+## 0.4.0 网盘加密增量备份
+
+- 在「同步与历史 → 网盘与备份」支持 **WebDAV 网盘**（免开发者认证，内置坚果云、OpenList / AList 挂载百度/夸克网盘、群晖 NAS / Nextcloud 与自定义预设，兼容 HTTP Basic 与 Digest 认证）、**百度网盘**（开放平台扫码登录）、**Google Drive**（本机回环 + PKCE，`drive.file` 最小权限）及 **本机或同步文件夹**（配合百度网盘客户端同步空间或移动硬盘/NAS）。
+- 上传前在客户端使用 **AES-256-GCM** 加密文件内容与清单、HMAC 去重，网盘方无法查看明文项目名、文件名或正文；支持增量上传、按 6 小时/每天/每周定时自动备份、保留份数自动清理、完整性核验及跨电脑一键恢复到空文件夹。
+- 网盘授权令牌、WebDAV 密码与记住的备份主密钥均通过 Windows `safeStorage` 加密保存在本机，不写入工作区目录；未配置网盘备份时程序保持默认离线。
+
 ## 0.3.1 知识页
 
 - 首页提供目录、最近编辑和收藏。支持拖放子页、段落转换、可编辑表格、多附件、提示框、自定义模板和沉浸写作。
@@ -59,6 +65,7 @@ npm.cmd run package
 - `core/documents.cjs`、`core/export.cjs` 处理正文提取、模板字段、交付清单与备份。
 - `core/revisions.cjs`、`core/revision-monitor.cjs` 负责原件快照、跟踪与恢复，`core/comparison.cjs` 负责差异计算与导出。
 - `core/obsidian.cjs` 和 `ui/obsidian.jsx` 处理本机仓库，`ui/word.jsx`、`ui/workbook.jsx`、`ui/pdf-viewer.jsx` 提供本地预览。
+- `core/cloud/` 与 `ui/cloud.jsx` 负责 AES-256 加密增量备份引擎及 WebDAV、百度网盘、Google Drive、本机目录驱动。
 - `core/main.cjs`、`core/preload.cjs` 提供本地窗口、沙盒内的界面及受限文件调用。
 - `core/mcp.cjs` 使用官方 MCP SDK，启动时读取本机授权，每次请求重新核对。
 - `ui/graph.mjs`、`ui/board.jsx` 是目录导图和关系编辑，`ui/spatial.js`、`ui/map.jsx` 是空间处理与离线地图。

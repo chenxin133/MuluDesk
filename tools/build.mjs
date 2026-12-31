@@ -14,6 +14,8 @@ const render=await build({...common,entryPoints:['ui/app.jsx','ui/workbook-worke
 const main=await build({...common,entryPoints:['core/main.cjs','core/preload.cjs','core/mcp.cjs'],platform:'node',format:'cjs',target:'node22',external:['electron'],outdir:out,outExtension:{'.js':'.cjs'},metafile:true})
 await fs.copyFile('ui/index.html',path.join(out,'index.html'))
 await fs.copyFile('core/office.ps1',path.join(out,'office.ps1'))
+const cloudCreds=path.join(root,'cloud-credentials.json'),outCreds=path.join(out,'cloud-credentials.json')
+try{await fs.copyFile(cloudCreds,outCreds)}catch(e){if(e.code==='ENOENT')await fs.unlink(outCreds).catch(()=>{});else throw e}
 const pdf=path.join(root,'node_modules','pdfjs-dist')
 for(const dir of ['standard_fonts','cmaps']){
   await fs.mkdir(path.join(out,dir),{recursive:true})

@@ -1,5 +1,5 @@
 'use strict'
-const {app,BrowserWindow,Menu,dialog,ipcMain,shell,session,nativeImage,nativeTheme,Notification,clipboard}=require('electron')
+const {app,BrowserWindow,Menu,dialog,ipcMain,shell,session,safeStorage,nativeImage,nativeTheme,Notification,clipboard}=require('electron')
 const path=require('node:path'),fs=require('node:fs/promises'),os=require('node:os')
 const {randomUUID}=require('node:crypto')
 const {pathToFileURL}=require('node:url')
@@ -15,13 +15,14 @@ const revisions=require('./revisions.cjs')
 const {RevisionMonitor}=require('./revision-monitor.cjs')
 const {toPdf}=require('./office.cjs')
 const {libraryConfig,libraryTypes,typeOf}=require('./library.cjs')
+const {createCloud}=require('./cloud/index.cjs')
 const profile=process.env.MULU_TEST_DATA||path.join(app.getPath('appData'),'MuluDesk')
 app.setPath('userData',profile)
 app.setName('木录')
 app.setAppUserModelId('org.muludesk.desktop')
 const appFile=path.join(__dirname,'index.html')
 const configPath=path.join(profile,'本机设置.json'),sampleRoot=path.join(profile,'体验空间')
-let win,store,monitor,prefs={},initialMessage=''
+let win,store,monitor,cloud,prefs={},initialMessage=''
 function announce(s,update){
   if(store===s&&win&&!win.isDestroyed())win.webContents.send('file-revision',{space:s.space,...update})
 }
@@ -87,10 +88,11 @@ async function openSpace(request) {
   if(request.demo)s=await demo(sampleRoot,device())
   else{
     const known=prefs.recent?.find(x=>x.root===request.recent)
-    const root=known?.root||await chooseFolder('选择网盘在本机的资料根目录')
+    const restored=request.restored?cloud?.lastRestored():null
+    const root=restored||known?.root||await chooseFolder('选择网盘在本机的资料根目录')
     if(!root)return null
     const info=await probe(root)
-    if(known&&info.space!==known.space)throw Error('该路径的工作区标识与之前不一致，请先检查网盘同步状态')
+    if(!restored&&known&&info.space!==known.space)throw Error('该路径的工作区标识与之前不一致，请先检查网盘同步状态')
     if(info.newSpace){
       if(path.parse(info.root).root===info.root)throw Error('请选一个专用的资料文件夹，不要选整个磁盘')
       if(!await confirm('创建工作区','在此目录新建木录工作区？',info.root+'\n\n会建立「_木录数据」，以明文 JSON 保存项目、备注和历史。网盘会按你的设置同步这些记录。\n\n如果别的电脑已创建，请取消并等该文件夹完整同步后再打开。','新建工作区'))return null
@@ -334,6 +336,7 @@ async function dispatch(action,a) {
   if(a.space!==s.space)throw Error('工作区已切换，请刷新')
   switch(action){
     case 'snapshot':await s.refresh(!!a.full);return !a.full&&s.stamp===a.stamp?null:current()
+    case 'cloud':return cloud.handle(a,{space:s.space,chooseFolder,confirm})
     case 'history':return {versions:s.history(a.id),heads:s.heads(a.id)}
     case 'save':return saveChanges(s,a)
     case 'vault':return vault(s,a,{prefs,savePrefs,chooseFolder,profile,confirm,shell,track:(p,label)=>track(s,p,label,true)})
@@ -474,8 +477,30 @@ function syncWindowChrome(){
 async function launch(){
   await setup()
   startMonitor()
+  // 网盘备份使用独立的非持久 session：不触发 defaultSession 的离线拦截，同时继承 Windows 系统代理。
+  const cloudSession=session.fromPartition('mulu-cloud',{cache:false})
+  cloud=createCloud({
+    profile,appDir:__dirname,safeStorage,shell,
+    fetch:(...args)=>cloudSession.fetch(...args),
+    getStore:()=>store,isDemo:()=>store?.root===sampleRoot,
+    prefs:()=>prefs,savePrefs,
+    send:(ch,data)=>{if(win&&!win.isDestroyed())win.webContents.send(ch,data)},
+    notify:(title,body)=>{
+      if(!Notification.isSupported())return
+      const n=new Notification({title,body})
+      n.on('click',()=>{win?.show();win?.focus();win?.webContents.send('nav',{page:'sync',tab:'backup'})})
+      n.show()
+    },
+    version:app.getVersion(),device
+  })
+  await cloud.init()
   let closing=false
   app.on('before-quit',event=>{
+    if(cloud?.busy()&&!closing){
+      const choice=dialog.showMessageBoxSync(win,{type:'warning',message:'网盘备份或恢复正在进行',detail:'现在退出将中断当前传输，未完成的备份不会损坏云端已有快照。',buttons:['继续等待','中断并退出'],defaultId:0,cancelId:0})
+      if(choice!==1){event.preventDefault();return}
+      cloud.cancelAll()
+    }else cloud?.cancelAll()
     if(!monitor||closing)return
     if(!monitor.timers.size&&!monitor.inFlight.size){monitor.close();return}
     event.preventDefault();closing=true

@@ -1,0 +1,36 @@
+.cloud-providers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.cloud-two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cloud-card{display:flex;flex-direction:column;gap:8px;padding:13px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-width:0}
+.cloud-card.active{border-color:var(--teal);background:var(--tint)}
+.cloud-card.active .badge.green{background:var(--panel);border:1px solid color-mix(in srgb,var(--teal) 30%,transparent)}
+.cloud-card-head{display:flex;align-items:center;gap:8px;min-width:0}
+.cloud-card-icon{width:30px;height:30px;border-radius:8px;background:var(--panel);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;color:var(--teal);flex:none}
+.cloud-card p{font-size:.75rem;color:var(--muted);line-height:1.55}
+.cloud-accounts{display:flex;flex-direction:column;gap:6px;margin-top:2px}
+.cloud-acct{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;background:var(--panel);border:1px solid var(--line);min-width:0;font-size:.75rem}
+.cloud-acct.active{border-color:var(--teal)}
+.cloud-progress{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:10px;background:var(--tint);border:1px solid color-mix(in srgb,var(--teal) 26%,transparent)}
+.cloud-progress .meter{height:6px;background:color-mix(in srgb,var(--teal) 18%,var(--panel))}
+.cloud-qr-wrap{display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px 0;text-align:center}
+.cloud-qr{width:196px;height:196px;object-fit:contain;background:#ffffff;padding:10px;border-radius:12px;border:1px solid var(--line);box-shadow:var(--shadow-xs)}
+.cloud-code{font:600 1.25rem/1.4 "Cascadia Mono",Consolas,monospace;letter-spacing:.14em;padding:6px 14px;border-radius:8px;background:var(--surface);border:1px solid var(--line);color:var(--strong);user-select:text}
+.cloud-snap-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line);min-width:0}
+.cloud-snap-row:first-child{border-top:0}
+.cloud-snap-row:hover{background:var(--hover)}
+.cloud-quota{display:flex;align-items:center;gap:10px;max-width:340px;font-size:.75rem;color:var(--muted)}
+.cloud-stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.cloud-stat{padding:10px 12px;border-radius:9px;background:var(--surface);border:1px solid var(--line);min-width:0}
+.cloud-stat b{display:block;font-size:.875rem;margin-top:2px;overflow-wrap:anywhere}
+.cloud-keep-input{width:84px!important}
+.cloud-repo-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);text-align:left;width:100%}
+.cloud-repo-item:hover{background:var(--hover)}
+.cloud-repo-item.selected{border-color:var(--teal);background:var(--tint)}
+@media(max-width:1240px){
+  .cloud-providers{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:1080px){
+  .cloud-snap-row{flex-wrap:wrap;gap:8px}
+}
+@media(max-width:640px){
+  .cloud-providers,.cloud-two-col{grid-template-columns:1fr}
+}

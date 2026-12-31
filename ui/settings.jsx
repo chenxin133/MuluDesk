@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react'
 import {useApp,useLoad,time,label,Blank,Loader,Msg,Btn,Badge,PageTitle,Modal,Icon,Tabs,Field,Check,Select,Search,cx,day,libraryConfig,CONFIG_ID,PathPicker} from './kit'
 import {Difference} from './diff-view'
 import {TrackedFiles} from './file-history'
+import {CloudBackup,CloudBackupSummary} from './cloud'
 const fields={icon:'图标',color:'颜色',cover:'封面',favorite:'收藏',numbered:'标题编号',paths:'附件路径',parent:'上级',kind:'类型',name:'名称',body:'正文或说明',owner:'负责人',source:'来源',client:'委托单位',code:'编号',address:'地点',progress:'进度',start:'开始日期',due:'截止日期',stage:'阶段',path:'文件路径',final:'定稿',status:'状态',result:'结果',date:'日期',projects:'参与项目',roots:'关联目录',versions:'版本列表',priority:'优先级',phone:'电话',email:'邮箱',org:'单位',category:'分类',role:'职务',tags:'标签',steps:'检查步骤',done:'完成',geometry:'空间范围',time:'时间',place:'位置'}
 function describe(data){
   if(!data)return '此版本已移除记录'
@@ -58,7 +59,8 @@ function Conflict({conflict}){
 }
 export function Sync(){
   const {db,call,apply,history,show,ask,get,one,refresh,exp,workspace,view}=useApp()
-  const [q,query]=useState(''),[mode,choose]=useState(view.tab==='files'?'files':db.conflicts.length?'conflict':'log')
+  const [q,query]=useState(''),[mode,choose]=useState(['files','backup','conflict','log'].includes(view.tab)?view.tab:db.conflicts.length?'conflict':'log')
+  useEffect(()=>{if(['files','backup','conflict','log'].includes(view.tab))choose(view.tab)},[view.tab])
   const collisions=db.conflicts,issues=db.issues
   const logs=db.log.filter(r=>[r.label,r.device,...r.ids.map(i=>one(i)?.name)].join(' ').includes(q))
   function undo(r){
@@ -75,14 +77,16 @@ export function Sync(){
         {issues.length>0&&<pre className="plain">{issues.join('\n')}</pre>}
       </div>
     </div>
-    <div className="row spread wrap"><Tabs value={mode} onChange={choose} items={[['log','操作历史','History'],['files','文件历史','FileClock'],['conflict','离线冲突','GitMerge',collisions.length],['backup','备份与恢复','Archive']]}/>{mode==='log'&&<Search value={q} onChange={query} placeholder="筛选操作记录…"/>}</div>
+    <div className="row spread wrap"><Tabs value={mode} onChange={choose} items={[['log','操作历史','History'],['files','文件历史','FileClock'],['conflict','离线冲突','GitMerge',collisions.length],['backup','网盘与备份','CloudUpload']]}/>{mode==='log'&&<Search value={q} onChange={query} placeholder="筛选操作记录…"/>}</div>
     {mode==='files'?<TrackedFiles/>:mode==='conflict'?!collisions.length?<Blank icon="CheckCheck" title="本地没有待处理冲突"/>:<div className="tray"><div className="tray-card flush">{collisions.map(c=><div className="resource-row" key={c.id}><Icon name="GitFork"/><b className="grow">{one(c.id)?.name}</b><span>{c.options.length} 份记录</span><Btn icon="GitCompare" onClick={()=>show(<Conflict conflict={c}/>)}>对照并处理</Btn></div>)}</div></div>:
-      mode==='backup'?<div className="tray"><div className="tray-head"><div className="tray-title"><Icon name="Archive" size={14} color="var(--warn)"/><span>离线备份与恢复</span></div></div><div className="tray-card flow">
-        <h3>备份此工作区</h3><p className="muted">记录包仅含记录、版本说明与指纹。要找回历史原件，请选「备份记录和资料」，其中包括文件快照和可扫描的资料，可能触发云端下载。请将 ZIP 保存到其他位置。</p>
+      mode==='backup'?<div className="flow">
+        <CloudBackup/>
+        <div className="tray"><div className="tray-head"><div className="tray-title"><Icon name="Archive" size={14} color="var(--warn)"/><span>离线 ZIP 备份与恢复</span></div></div><div className="tray-card flow">
+        <h3>导出本地备份压缩包</h3><p className="muted">记录包仅含记录、版本说明与指纹。要找回历史原件，请选「备份记录和资料」，其中包括文件快照和可扫描的资料，可能触发云端下载。请将 ZIP 保存到其他位置。</p>
         <div className="row"><Btn icon="DatabaseBackup" onClick={()=>exp('backup',{includeFiles:false})}>备份记录</Btn><Btn icon="Package" onClick={()=>exp('backup',{includeFiles:true})}>备份记录和资料</Btn></div>
-        <h3>恢复到独立目录</h3><p className="muted">把 ZIP 解压到空目录，通过「切换工作区」打开该目录。若只备份了记录，还需按原相对路径补回资料和「_木录数据/文件版本」。请先核对恢复结果，再决定是否用于后续工作。</p>
+        <h3>从 ZIP 恢复到独立目录</h3><p className="muted">把 ZIP 解压到空目录，通过「切换工作区」打开该目录。若只备份了记录，还需按原相对路径补回资料和「_木录数据/文件版本」。请先核对恢复结果，再决定是否用于后续工作。</p>
         <Msg>扫描不穿过链接、目录联接，跳过 .git、.svn、node_modules、系统目录与临时文件。需要完整的磁盘备份时请同时使用常规备份工具。</Msg>
-      </div></div>:<div className="tray"><div className="tray-card flush">{logs.map(r=>{
+      </div></div></div>:<div className="tray"><div className="tray-card flush">{logs.map(r=>{
         const op=r.ids.map(one).find(t=>t?.kind==='fileAction'&&t._heads.includes(r.id))
         return <div className="row history-row" key={r.id}>
           <Icon name="History"/><div className="grow"><b>{r.label}</b><small>{time(r.at,true)} · {r.device} · {r.ids.length} 条</small></div>
@@ -150,6 +154,7 @@ export function Settings(){
       </div>
     </div>
     <LibrarySettings/>
+    <CloudBackupSummary/>
     <div className="tray">
       <div className="tray-head"><div className="tray-title"><Icon name="Laptop" size={14} color="var(--green)"/><span>在另一台电脑上继续</span></div></div>
       <div className="tray-card flow">
@@ -157,7 +162,7 @@ export function Settings(){
         <li>等待网盘完成同步，包含整个「_木录数据」。建议将该子目录设为始终保留在本地。</li>
         <li>另一台电脑单独解压木录，选择同一个网盘目录的本地副本。两台电脑在「同步与历史」里显示的工作区标识应一致。</li>
         <li>请勿并行改名、移动文件或修改同一份 Word 等原件。记录冲突可在木录里核对，原文件冲突由网盘处理。</li></ol>
-        <Msg>无需木录账号。记录以明文 JSON 保存在资料目录，拥有网盘目录读取权限的人也能读取记录。木录不附带云盘或端到端加密服务。</Msg>
+        <Msg>无需木录账号。工作区本地记录以明文 JSON 保存，便于网盘同步；如需防网盘明文读取和定时自动留存，可在「网盘与备份」里启用 AES-256 加密增量备份。</Msg>
         <div className="row"><Btn onClick={()=>go('sync')}>同步与历史</Btn><Btn onClick={()=>switchSpace({demo:true})}>打开独立体验空间</Btn></div>
       </div>
     </div>
