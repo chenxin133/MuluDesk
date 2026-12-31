@@ -1,8 +1,8 @@
 import React,{useState,useMemo,useEffect,useRef} from 'react'
 import {marked} from 'marked'
 import DOMPurify from 'dompurify'
-import {useVault,VaultExport,VaultView} from './obsidian'
-import obsidianMarkdown from '../core/obsidian-markdown.cjs'
+import {Backlinks} from './knowledge-body'
+import knowledge from '../core/knowledge.cjs'
 import {useApp,useFields,useLoad,uid,day,time,cx,basename,dirname,ext,join,libraryGuess,libraryTypes,typeOf,categoryTree,categoryPath,inCategory,libraryConfig,inFolder,STATUSES,FIELD_KINDS,BASIC_LABELS,split,match,byDate,Icon,Btn,Badge,Modal,Field,Check,Select,ProjectSelect,SelectProjects,PathPicker,PathLink,PageTitle,Search,Tabs,Blank,Actions,Avatar,Msg,Loader,FileIcon} from './kit'
 import {Thumbnail} from './files'
 import {readGeometry,intersects,geometryBox,point} from './spatial'
@@ -249,7 +249,7 @@ function ItemDetail({r,types,onPick,onClose,pid}){
   const {one,get,edit,save,preview,call,history,go,projects,show}=useApp()
   const t=typeOf(r,types),repl=one(r.replacement),older=get('item').filter(x=>x.replacement===r.id)
   const used=projects.filter(p=>r.projects?.includes(p.id))
-  const notes=get('note').filter(n=>n.body?.includes('@'+r.name)||(r.code&&n.body?.includes(r.code)))
+  const notes=get('note').filter(n=>knowledge.referencedBy(n,r)||(r.code&&n.body?.includes(r.code)))
   async function swap(list){
     const ids=list.map(p=>p.id)
     await save([{...r,projects:r.projects.filter(x=>!ids.includes(x))},{...repl,projects:[...new Set([...(repl.projects||[]),...ids])]}],'依据换成新版 · '+(repl.code||repl.name))
@@ -401,83 +401,6 @@ export function Resources(){
     </div>
   </div>
 }
-const noteTemplates={
-  '会议纪要':'## 时间与参会人员\n\n## 议题\n\n## 决议\n\n## 后续安排\n\n| 待办 | 负责人 | 截止日期 |\n| --- | --- | --- |\n| | | |',
-  '规范摘录':'## 资料与适用范围\n\n## 原文及位置\n\n> \n\n## 项目中的应用\n',
-  '工作流程':'## 输入\n\n## 处理步骤\n\n1. \n\n## 质量检查\n\n## 成果\n',
-  '现场记录':'## 时间地点\n\n## 现场情况\n\n## 资料清单\n\n## 待核实事项\n',
-  '项目复盘':'## 目标与实际结果\n\n## 关键决策\n\n## 遇到的问题\n\n## 下次怎么做\n'
-}
-export function NoteEditor({row={}}){
-  const app=useApp()
-  const {get,save,close,one}=app
-  const {d,set,bind,put,choice}=useFields({id:uid(),kind:'note',name:'',body:'',...row})
-  const [mode,change]=useState('both')
-  const [find,seek]=useState(''),[replace,to]=useState('')
-  async function submit(){
-    let v=d.parent,seen=new Set([d.id])
-    while(v){if(seen.has(v))throw Error('页面不能循环嵌套');seen.add(v);v=one(v)?.parent}
-    await save(d,row.id?'更新知识页':'新建知识页');close()
-  }
-  return <Modal title={row.id?'编辑知识页':'新建知识页'} width={1040} onSubmit={submit} footer={buttons(row,app)}>
-    <div className="flow"><div className="form-grid">
-      <Field label="标题" required {...bind('name')}/><Field label="所属项目"><ProjectSelect {...choice('project')} placeholder="通用知识"/></Field>
-      <Field label="上级页面"><Select placeholder="顶层页面" {...choice('parent')} options={get('note').filter(x=>x.id!==d.id).map(x=>[x.id,x.name])}/></Field>
-      <Field label="附件"><PathPicker {...choice('path')}/></Field>
-    </div>
-    <div className="row wrap"><Tabs value={mode} onChange={change} items={[['edit','编辑'],['both','分栏预览'],['preview','阅读']]}/>
-      <Select value="" placeholder="追加模板" onChange={v=>{if(v)put('body',[d.body,noteTemplates[v]].filter(Boolean).join('\n\n'))}} options={Object.keys(noteTemplates)}/>
-      <Select value="" placeholder="提及记录" onChange={v=>{if(v)put('body',d.body+' @'+one(v).name+' ')}} options={app.db.rows.filter(v=>['project','note','person','item'].includes(v.kind)&&v.id!==d.id).map(v=>[v.id,v.name])}/>
-      <Select value="" placeholder="/引用资料" onChange={v=>{const r=one(v);if(r)put('body',(d.body?d.body.replace(/\s*$/,'')+'\n\n':'')+'> 依据：@'+r.name+([r.code,r.status].filter(Boolean).length?'（'+[r.code,r.status].filter(Boolean).join('，')+'）':'')+'\n')}} options={get('item').map(v=>[v.id,[v.code,v.name].filter(Boolean).join(' ')])}/>
-    </div>
-    <div className="note-edit">{mode!=='preview'&&<textarea rows={14} {...bind('body')} placeholder="使用 Markdown 书写…"/>}
-      {mode!=='edit'&&<div className="note-preview"><Markdown text={d.body}/></div>}</div>
-    <div className="row"><input placeholder="查找" value={find} onChange={e=>seek(e.target.value)}/><input placeholder="替换为" value={replace} onChange={e=>to(e.target.value)}/><Btn small onClick={()=>find&&put('body',d.body.split(find).join(replace))}>全部替换</Btn><input placeholder="标签" {...bind('tags')}/></div>
-    </div>
-  </Modal>
-}
-export function Notes(){
-  const {get,one,edit,exp,view,history,db}=useApp()
-  const connection=useVault(),tabKey='knowledge-source:'+db.space
-  const [source,pick]=useState(()=>!view.id&&localStorage.getItem(tabKey)==='vault'?'vault':'local')
-  const [initial,target]=useState('')
-  const [q,query]=useState(''),[id,set]=useState(view.id||''),[pid,choose]=useState('')
-  const readingRef=useRef(null)
-  function switchSource(v){pick(v);localStorage.setItem(tabKey,v)}
-  function imported(id){query('');choose('');set(id);switchSource('local')}
-  useEffect(()=>{if(view.id)imported(view.id)},[view.id])
-  const tabs=<Tabs value={source} onChange={switchSource} items={[['local','知识页','FileText'],['vault','Obsidian','Gem']]}/>
-  const list=get('note',pid).filter(r=>match(r,q)).sort(byDate)
-  const selected=list.find(r=>r.id===id)||list[0]
-  const page=useMemo(()=>selected?.obsidian?obsidianMarkdown.splitProperties(selected.body):{body:selected?.body||''},[selected?.body,selected?.obsidian])
-  const headings=useMemo(()=>Array.from(page.body.matchAll(/^(#{1,3})\s+(.+)$/gm),m=>({level:m[1].length,text:m[2].trim()})),[page.body])
-  const flat=[]
-  function add(parent,depth){
-    if(depth>30)return
-    for(const r of list.filter(r=>parent?r.parent===parent:!list.find(x=>x.id===r.parent))){flat.push([r,depth]);add(r.id,depth+1)}
-  }
-  add('',0)
-  function jumpHeading(index){
-    const els=readingRef.current?.querySelectorAll('.markdown h1,.markdown h2,.markdown h3')
-    els?.[index]?.scrollIntoView({behavior:'smooth',block:'start'})
-  }
-  if(source==='vault')return <VaultView tabs={tabs} connection={connection} initial={initial} onImported={imported}/>
-  return <div className="page flex-page"><PageTitle title="知识库" hint="技术笔记、过程记录和可复用的经验">{tabs}<Btn icon="Plus" kind="primary" onClick={()=>edit('note',{project:pid})}>新建知识页</Btn></PageTitle>
-    <div className="notes-layout panel"><div className="notes-nav flow"><Search value={q} onChange={query} placeholder="搜索标题和正文"/><ProjectSelect value={pid} onChange={choose}/>
-      <div>{flat.map(([n,depth])=><button key={n.id} className={cx('navitem',selected?.id===n.id&&'active')} style={{paddingLeft:10+depth*12}} onClick={()=>set(n.id)}><Icon name="FileText" size={16}/><span className="truncate">{n.name}</span></button>)}</div>
-    </div><div className="reading" ref={readingRef}>{!selected?<Blank icon="BookOpen" title="没有匹配的知识页"/>:<div className="flow">
-      <div className="row spread wrap"><small>{one(selected.project)?.name||'通用知识'} · {time(selected._at,true)}</small>
-        <Actions><VaultExport connection={connection} note={selected} onSaved={p=>{target(p);switchSource('vault')}}/><Btn icon="History" small kind="ghost" onClick={()=>history(selected.id)}>历史</Btn><Btn icon="FileDown" title="导出 Markdown" small kind="ghost" onClick={()=>exp('note',{id:selected.id})}/>
-          <Btn small icon="FilePlus" title="添加子页面" kind="ghost" onClick={()=>edit('note',{parent:selected.id,project:selected.project})}/><Btn small icon="Pencil" onClick={()=>edit('note',selected)}>编辑</Btn></Actions>
-      </div>
-      <h1>{selected.name}</h1><PathLink path={selected.path}/>
-      {page.properties&&<details className="vault-properties" key={selected.id}><summary>文首属性</summary><pre className="plain">{page.properties}</pre></details>}
-      {headings.length>1&&<div className="note-toc row wrap gap6"><small>大纲</small>{headings.map((h,i)=><button key={i} type="button" className="toc-chip" style={{paddingLeft:6+(h.level-1)*6}} onClick={()=>jumpHeading(i)}>{h.text}</button>)}</div>}
-      <Markdown text={page.body}/>
-      {get('note').filter(n=>n.body.includes('@'+selected.name)).map(n=><Btn key={n.id} icon="AtSign" kind="ghost" onClick={()=>set(n.id)}>{n.name} 提到了此页</Btn>)}
-    </div>}</div></div>
-</div>
-}
 export function PersonEditor({row={}}){
   const app=useApp()
   const {save,get,close}=app
@@ -486,6 +409,7 @@ export function PersonEditor({row={}}){
   return <Modal title={row.id?'编辑联系人':'新建联系人'} width={640} footer={buttons(row,app)} onSubmit={async()=>{await save(d,row.id?'编辑联系人':'新增联系人');close()}}>
     <div className="form-grid"><Field label="姓名" required {...bind('name')}/><Field label="分类"><Select {...choice('category')} options={['内部人员','外部联系人','委托方','评审专家','合作单位']}/></Field>
       <Field label="单位" {...bind('org')}/><Field label="职务或角色" {...bind('role')}/><Field label="电话" {...bind('phone')}/><Field label="邮箱" type="email" {...bind('email')}/>
+      {row.id&&<div className="span"><Backlinks target={row} inDialog/></div>}
       {matches.length>0&&<div className="span"><Msg tone="warning">可能重复：{matches.map(p=>p.name+' '+(p.org||'')).join('、')}，请核对后保存。</Msg></div>}
       <div className="field span"><span>参与项目</span><SelectProjects {...choice('projects')}/></div>
       <Field label="备注" span><textarea {...bind('body')} rows={3}/></Field>
@@ -522,6 +446,7 @@ export function People(){
     <Btn icon="FileDown" onClick={()=>exp('contacts')}>导出</Btn><Btn icon="ClipboardPaste" onClick={()=>show(<PeopleImport/>)}>批量添加</Btn><Btn kind="primary" icon="UserPlus" onClick={()=>edit('person',{projects:pid?[pid]:[]})}>新建联系人</Btn></PageTitle>
     <div className="row wrap"><Search value={q} onChange={query} placeholder="姓名、单位、电话…"/><ProjectSelect value={pid} onChange={choose}/><Check value={dup} onChange={find}>只看疑似重复</Check></div>
     {!list.length?<Blank title="没有匹配的联系人" icon="Users"/>:<div className="people-grid">{list.map(r=><article className="panel pad flow" key={r.id}>
+      <Backlinks target={r}/>
       <div className="row"><Avatar name={r.name}/><b className="grow">{r.name}</b><Badge>{r.category}</Badge><Btn small kind="ghost" icon="Pencil" title="编辑" onClick={()=>edit('person',r)}/></div>
       <div><div>{[r.org,r.role].filter(Boolean).join(' · ')||'未填单位'}</div><small>{[r.phone,r.email].filter(Boolean).join(' · ')||'未填联系方式'}</small></div>
       <div className="row wrap">{r.projects?.filter(id=>one(id)).map(id=><Badge key={id} tone="green">{one(id).name}</Badge>)}</div>

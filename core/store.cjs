@@ -204,6 +204,7 @@ class Store {
       newOp.changes.push({id,parents,data})
     }
     if(!newOp.changes.length)return this.snapshot()
+    if(newOp.changes.some(c=>c.data?.kind==='note'))require('./knowledge.cjs').validateTree(this.rows(),newOp.changes)
     const bytes=envelope(newOp)
     if(Buffer.byteLength(bytes)>16*1024*1024)throw Error('这批记录过大，请分批保存')
     const name=newOp.id+'.json'

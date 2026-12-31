@@ -4,7 +4,9 @@ import {AppContext,useApp,Icon,Btn,Badge,Blank,Modal,Msg,Search,Tabs,Check,Promp
 import {Workbench,ReviewsOverview} from './workbench'
 import {Projects,Project,ProjectEditor} from './projects'
 import {Tasks,TaskEditor,ReviewEditor} from './tasks'
-import {Resources,ItemEditor,People,PersonEditor,Notes,NoteEditor,Desk} from './resources'
+import {Resources,ItemEditor,People,PersonEditor,Desk} from './resources'
+import {Notes} from './knowledge'
+import {NoteEditor} from './note-editor'
 import {History,Sync,Settings,Agent} from './settings'
 import {GeoMap} from './map'
 import {Preview} from './preview'
@@ -61,7 +63,7 @@ function GlobalSearch(){
     },320)
     return ()=>{stop=true;clearTimeout(timer)}
   },[!!q.trim()])
-  const hits=db.rows.filter(r=>!['layout','fileAction','fileRevision'].includes(r.kind)&&match(r,q)).sort(byDate).slice(0,q?60:8)
+  const hits=db.rows.filter(r=>!['layout','fileAction','fileRevision'].includes(r.kind)&&!(r.kind==='template'&&r.usage)&&match(r,q)).sort(byDate).slice(0,q?60:8)
   const matches=files.filter(f=>matchText(f.path,q)).slice(0,100)
   function reveal(r){
     close()
@@ -267,7 +269,7 @@ function App(){
   viewRef.current=view
   const apply=useCallback(s=>{if(s?.space){space=s.space;last.current=s;setDb(s);document.documentElement.dataset.theme=resolveTheme(s.settings.theme)}},[])
   async function call(action,args){
-    const wait=['save','move','undo','copy','newFile','export','space','settings','paste','mkdir','template','saveVersion','libraryPlace','libraryTrash','recordFile','recordMany','watchFile','restoreFile'].includes(action)
+    const wait=['noteImport','noteRestore','save','move','undo','copy','newFile','export','space','settings','paste','mkdir','template','saveVersion','libraryPlace','libraryTrash','recordFile','recordMany','watchFile','restoreFile'].includes(action)
     if(wait)pending(n=>n+1)
     try{return await api(action,args)}finally{if(wait)pending(n=>n-1)}
   }
@@ -339,7 +341,7 @@ function App(){
   if(!db)return <Loader text="正在打开木录…"/>
   const rows=db.rows
   const one=id=>rows.find(r=>r.id===id)
-  const get=(kind,pid)=>rows.filter(r=>r.kind===kind&&(!pid||r.project===pid||r.projects?.includes(pid)))
+  const get=(kind,pid)=>rows.filter(r=>r.kind===kind&&!(kind==='template'&&r.usage)&&(!pid||r.project===pid||r.projects?.includes(pid)))
   const projects=get('project')
   const ask=opts=>show(<Confirm {...opts}/>)
   const prompt=opts=>show(<Prompt {...opts}/>)

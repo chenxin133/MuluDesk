@@ -6,6 +6,7 @@ import {arrange} from './graph.mjs'
 import {Btn,Badge,Icon,Check,Tabs,Field,Select,PathPicker,ColorInput,FileIcon,Modal,Msg,Search,Blank,Loader,uid,cx,basename,day,md,useFields,useApp,useLoad,themeColors} from './kit'
 import {GroupEditor} from './versions'
 const Graph=createContext(null)
+import {Backlinks} from './knowledge-body'
 const display={topic:'主题',card:'便笺',file:'文件引用',link:'联系线',url:'网页',doc:'知识页',memo:'文件备注',folder:'文件夹',root:'项目'}
 function Entry({data:d,selected}){
   const {fold,refStatus}=useContext(Graph)
@@ -105,7 +106,7 @@ function BoardInner({p}){
   const {db,get,one,call,save,apply,show,edit,commit,msg,ask,go,view,preview,exp,refresh,tick}=useApp()
   const flow=useReactFlow()
   const [nodes,setNodes,onChange]=useNodesState([])
-  const [selected,select]=useState(''),[q,query]=useState(''),[focus,setFocus]=useState(''),[numbering,number]=useState(true),[allVersions,versions]=useState(false)
+  const [selected,select]=useState(view.node||''),[q,query]=useState(''),[focus,setFocus]=useState(''),[numbering,number]=useState(true),[allVersions,versions]=useState(false)
   const [balanced,setBalanced]=useState(false),[dock,setDock]=useState(false),[outline,setOutline]=useState(false),[wheel,setWheel]=useState(false)
   const [folded,setFold]=useState(new Set()),[hidden,setHidden]=useState(new Set()),[map,toggleMap]=useState(false),[addMenu,menu]=useState(false),[moreMenu,setMoreMenu]=useState(false),[stamp,reset]=useState(0)
   const panel=useRef(),search=useRef(),initial=useRef(true)
@@ -276,6 +277,9 @@ function BoardInner({p}){
         </div>}
         {active&&<div className="floating selection row gap5">
           <b className="truncate">{active.name}</b>
+          {active.type==='topic'&&<Backlinks compact target={active.ref}/>}
+          {active.type==='card'&&!active.readOnly&&<Btn small icon="BookPlus" onClick={()=>edit('note',{name:active.name,project:p.id,body:active.body||'',_card:active.ref})}>转为知识页</Btn>}
+          {active.type==='doc'&&one(active.doc)&&<Btn small icon="BookOpen" onClick={()=>edit('note',one(active.doc))}>编辑知识页</Btn>}
           <Btn icon={active.dir?'Scan':'Eye'} small kind="ghost" onClick={()=>openEntry(active)}>{active.dir?'聚焦':active.type==='file'?'预览':'查看'}</Btn>
           {!active.readOnly&&<Btn small icon="Pencil" kind="ghost" onClick={()=>editEntry(active)}>{active.ref||active.id==='root'?'编辑':'备注'}</Btn>}
           {active.path&&<><Btn small icon="ListPlus" kind="ghost" onClick={()=>edit('task',{project:p.id,path:active.path})}>待办</Btn>

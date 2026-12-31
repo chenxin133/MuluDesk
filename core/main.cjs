@@ -9,6 +9,7 @@ const {resolveIn,inside,relative,join,base,scan,exists,readSmall,publish,under,p
 const {fingerprints,ensureDirectories,importOrLink,makeFile,moveBatch,undoMove,snippet,copyInto,saveVersion}=require('./files.cjs')
 const {ledger,report,journalReport,deliver,backup}=require('./export.cjs')
 const {readDocument,documentBytes,fillTemplate}=require('./documents.cjs')
+const knowledge=require('./knowledge-store.cjs')
 const {vault}=require('./obsidian.cjs')
 const revisions=require('./revisions.cjs')
 const {RevisionMonitor}=require('./revision-monitor.cjs')
@@ -129,6 +130,9 @@ async function exported(s,a){
     ledger:['导出项目台账','项目台账_'+day(),'csv'],
     report:['导出项目过程记录',(p?.name||'')+'_过程记录','md'],
     journal:['导出项目动态小结',(p?.name||'')+'_项目动态','md'],
+    noteWord:['导出 Word 文档',s.row(a.id)?.name,'docx'],
+    notePdf:['导出 PDF 文档',s.row(a.id)?.name,'pdf'],
+    noteZip:['导出 Markdown 和附件',s.row(a.id)?.name,'zip'],
     note:['导出 Markdown 笔记',s.row(a.id)?.name,'md'],
     contacts:['导出通讯录','通讯录_'+day(),'csv'],
     library:['导出资料索引','资料索引_'+day(),'csv'],
@@ -162,6 +166,7 @@ async function exported(s,a){
     if(a.type==='ledger')content=ledger(all)
     if(a.type==='report')content=report(all,a.project)
     if(a.type==='journal')content=journalReport(all,a.project,s.snapshot().log)
+    if(['noteWord','notePdf','noteZip'].includes(a.type))content=await require('./knowledge-export.cjs').exportNote(s,a.id,a.type,{BrowserWindow,nativeImage})
     if(a.type==='note')content=s.row(a.id)?.body
     if(a.type==='contacts')content=csv([['姓名','单位','职务','分类','电话','邮件','备注'],...all.filter(r=>r.kind==='person').map(r=>[r.name,r.org,r.role,r.category,r.phone,r.email,r.body])])
     if(a.type==='library'){
@@ -186,7 +191,7 @@ async function importFiles(s,a,drop=false){
     files=result.filePaths
   }
   if(!files?.length)return []
-  const directory=relative(a.directory||'')
+  const directory=a.mode==='attachment'?'知识库附件/'+randomUUID():relative(a.directory||'')
   if(a.mode==='folder'){
     const out=[]
     for(const f of files){
@@ -199,9 +204,10 @@ async function importFiles(s,a,drop=false){
     return out
   }
   if(a.mode==='link'&&files.some(f=>!inside(s.root,f)))throw Error('引用范围限于此工作区。可先使用「导入」复制到工作区')
-  const copyCount=files.filter(f=>a.mode==='copy'||!inside(s.root,f)).length
+  const copy=a.mode==='copy'||a.mode==='attachment'
+  const copyCount=files.filter(f=>copy||!inside(s.root,f)).length
   if(copyCount&&!await confirm('导入文件','将 '+copyCount+' 份文件复制到工作区？','目标目录：'+path.join(s.root,directory)+'\n\n保留源文件，同名不覆盖。网盘可能会同步这些文件。','复制'))return []
-  const result=await importOrLink(s.root,files,directory,a.mode==='copy')
+  const result=await importOrLink(s.root,files,directory,copy)
   if(copyCount)await trackMany(s,result,'导入文件')
   return result
 }
@@ -331,6 +337,15 @@ async function dispatch(action,a) {
     case 'history':return {versions:s.history(a.id),heads:s.heads(a.id)}
     case 'save':return saveChanges(s,a)
     case 'vault':return vault(s,a,{prefs,savePrefs,chooseFolder,profile,confirm,shell,track:(p,label)=>track(s,p,label,true)})
+    case 'noteBin':await s.refresh();return knowledge.bin(s)
+    case 'noteRestore':await knowledge.undelete(s,a.id);return current()
+    case 'noteImport':{
+      const picked=await dialog.showOpenDialog(win,a.folder?{title:'选择 Obsidian 仓库或 Markdown 文件夹',properties:['openDirectory']}:
+        {title:'导入 Markdown 文件',properties:['openFile','multiSelections'],filters:[{name:'Markdown',extensions:['md','markdown']}]})
+      if(picked.canceled||!picked.filePaths.length)return null
+      const result=await knowledge.importPages(s,a.folder?{folder:picked.filePaths[0]}:{files:picked.filePaths},confirm)
+      return result&&{...result,snapshot:current()}
+    }
     case 'fileHistory':return revisions.timeline(s,a.path)
     case 'recordMany':{
       if(!Array.isArray(a.paths)||!a.paths.length||a.paths.length>30000)throw Error('请选择 1 至 30000 份文件')
@@ -367,8 +382,9 @@ async function dispatch(action,a) {
     case 'paste':{
       const img=clipboard.readImage()
       if(img.isEmpty())throw Error('剪贴板中没有图片')
-      await ensureDirectories(s.root,['画布附件'])
-      return makeFile(s.root,'画布附件/'+randomUUID()+'.png',img.toPNG())
+      const dir=a.note?'知识库附件':'画布附件'
+      await ensureDirectories(s.root,[dir])
+      return makeFile(s.root,dir+'/'+randomUUID()+'.png',img.toPNG())
     }
     case 'template':{
       const item=s.row(a.item),p=s.row(a.project)
@@ -482,6 +498,11 @@ async function launch(){
   win.on('blur',sendWinState)
   nativeTheme.on('updated',()=>{if(!prefs.theme||prefs.theme==='auto')syncWindowChrome()})
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+  win.webContents.on('will-prevent-unload',e=>{
+    const choice=dialog.showMessageBoxSync(win,{type:'warning',message:'知识页仍有未保存的修改',detail:'可以返回编辑，按 Ctrl+S 保存。',buttons:['返回编辑','放弃未保存的修改'],defaultId:0,cancelId:0})
+    if(choice===1)e.preventDefault()
+    else if(closing){closing=false;startMonitor()}
+  })
   win.webContents.on('will-navigate',e=>e.preventDefault())
   win.webContents.on('will-attach-webview',e=>e.preventDefault())
   ipcMain.handle('mulu',async(event,action,args)=>{

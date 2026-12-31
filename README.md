@@ -4,7 +4,13 @@ Windows x64 项目和文件工作台。代码按 MIT 许可提供，采用 [Elec
 
 用户指南见 [使用指南](docs/使用指南.md)，公开功能对照和限制见 [功能核对](docs/功能核对.md)。本地生成的免安装包在 `release`。首选直接使用完整解压的程序目录。
 
-## 0.2.0 文档工作流
+## 0.3.0 知识页
+
+- 首页提供目录、最近编辑和收藏。支持拖放子页、段落转换、可编辑表格、多附件、提示框、自定义模板和沉浸写作。
+- 输入 `/` 插入内容，`@` 提及页面、项目、资料、联系人、主题或文件。可从目标查看提及来源。
+- 自动保存、命名版本、差异报告、整组回收恢复。可从本地仓库批量导入，支持 Word、PDF、Markdown 和附带文件的 ZIP 导出。
+
+## 文档工作流
 
 - 在「知识库 → Obsidian」连接本地仓库，按标题、正文或标签搜索，查看双链、反向链接和嵌入图片，直接编辑 Markdown。
 - 用空格预览 Word、Excel 或 PDF。内置阅读器可离线使用。已安装 Microsoft Office 时，可对可信文件选择「Office 原版式」生成打印页面。
@@ -31,6 +37,7 @@ node tests/views.cjs
 node tests/previews.cjs
 node tests/library.cjs
 node tests/obsidian.cjs
+node tests/knowledge.cjs
 node tests/workbook.cjs
 node tests/pdf-viewer.cjs --stress
 node tests/history.cjs
@@ -40,6 +47,10 @@ npm.cmd run package
 `npm.cmd run package` 会先重新构建，再生成 Windows 包、源码包和 SHA256SUMS.txt。安装了 Microsoft Word 的电脑还可以运行 `node tests/history.cjs --office` 核对打印版式比较。
 
 测试只使用独立的临时根或 `.checks`。桌面回归会打开并关闭木录窗口，目录对话框指向自动生成的样本。`tests/launch.cjs` 支持在环境中指定 `MULU_TEST_EXE` 改测打包版。`MULU_TOOL_EXE` 用于单独验证打包的 MCP 服务。发布脚本从指定源码目录收集文件，不包含测试数据、网盘资料、账号、用户配置或 node_modules。
+
+### 可选的本机发布同步
+
+如需把每次发行的免安装程序同步到同一位置，在未纳入 Git 的 `.checks/local-release.json` 中写入 `{"target":"D:/Apps/MuluDesk"}`，使用已创建的独立程序目录。完整打包后会按版本在「发行存档」保留程序包、源码包及校验清单，核对原版后更新程序。运行中的程序、改动过的程序文件和同版本不同内容的存档会阻止覆盖。可在关闭程序后执行 `npm.cmd run sync-release` 重试。未配置时仅在 release 目录生成文件。
 
 ## 主要模块
 

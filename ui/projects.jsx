@@ -7,6 +7,7 @@ import {Versions} from './versions'
 import {Resources} from './resources'
 import {GeoMap} from './map'
 const empty={name:'',body:'',client:'',owner:'',progress:0,code:'',due:'',address:'',pinned:false,archived:false}
+import {Backlinks} from './knowledge-body'
 export function ProjectEditor({row={},parent,clone,initialRoots}){
   const {call,save,close,go,projects,one,get,busy,db,msg}=useApp()
   const types=[...get('template'),...templates]
@@ -168,6 +169,8 @@ function Overview({p}){
     <div className="steps">{p.stages.map((stage,i)=><button key={stage} title="切换阶段并更新进度" className={cx(i<=p.stages.indexOf(p.stage)&&'active')} onClick={()=>save({...p,stage,progress:Math.round((i+1)*100/p.stages.length)},'更新阶段')}>{i+1}. {stage}</button>)}</div>
     <div className="details">{pairs.map(([k,v])=><div key={k}><small>{k}</small><div>{v||'—'}</div></div>)}</div>
     {p.body&&<p className="pre">{p.body}</p>}
+    <Backlinks target={p}/>
+    {get('note',p.id).length>0&&<div className="row wrap"><b>项目知识页</b>{get('note',p.id).map(n=><Btn key={n.id} small icon="BookOpen" onClick={()=>go('notes',{id:n.id})}>{n.name}</Btn>)}</div>}
     <div className="row wrap">{p.parent&&one(p.parent)&&<Btn small icon="CornerLeftUp" onClick={()=>go('project',{pid:p.parent})}>{one(p.parent).name}</Btn>}{related.map(r=><Btn key={r.id} small icon="CornerDownRight" onClick={()=>go('project',{pid:r.id})}>{r.name}</Btn>)}</div>
     <div className="row wrap"><b>项目成员</b>{people.map(v=><Btn key={v.id} small onClick={()=>edit('person',v)}>{v.name} · {v.role}</Btn>)}<Btn icon="UserPlus" kind="ghost" small onClick={()=>edit('person',{projects:[p.id]})}>添加成员</Btn></div>
     <div className="row wrap"><b>项目依据</b>{items.map(r=><Btn key={r.id} kind={['废止','被替代'].includes(r.status)?'danger':''} small onClick={()=>edit('item',r)}>{r.name} {r.status}</Btn>)}<Btn icon="Library" kind="ghost" small onClick={()=>go('library',{pid:p.id})}>管理依据</Btn></div>

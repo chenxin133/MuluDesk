@@ -87,6 +87,7 @@ function ExternalRefs({p,files}){
     <Field label="或新建主题" value={name} onChange={e=>set(e.target.value)} placeholder="留空时使用上方选择"/>
   </div></Modal>
 }
+import {Backlinks} from './knowledge-body'
 export function Files({p}){
   const {view,call,apply,drop,save,edit,go,preview,get,show,prompt,ask,refresh,tick,msg,db,fileHistory}=useApp()
   const [dir,enter]=useState(view.path!=null?dirname(view.path):p.roots[0])
@@ -179,6 +180,7 @@ export function Files({p}){
     </div>
     {chosen.length>0?<div className="select-bar row wrap gap6">
       <b>已选 {chosen.length}</b>
+      {chosen.length===1&&<Backlinks compact target={{kind:chosen[0].dir?'folder':'file',id:chosen[0].path}}/>}
       {docs.length===chosen.length&&<>
         {docs.length>1&&<Btn small icon="FileClock" onClick={recordSelected}>批量保存版本</Btn>}
         {docs.length===1&&<Btn small icon="CopyPlus" onClick={()=>saveNewVersion(only)}>存新版本</Btn>}

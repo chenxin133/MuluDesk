@@ -90,3 +90,4 @@ if(!process.argv.includes('--dir')){
   await fs.writeFile(path.join(release,'SHA256SUMS.txt'),hashes.join('\n')+'\n')
 }
 console.log('木录发布目录',out)
+if(!process.argv.includes('--dir'))await (await import('./sync-release.mjs')).syncRelease(true)

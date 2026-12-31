@@ -40,6 +40,7 @@ function rewrite(row,moves) {
   const d={...row}
   if(d.path!=null)d.path=rep(d.path)
   if(d.paths)d.paths=d.paths.map(rep)
+  if(d.kind==='note')d.body=require('./knowledge.cjs').rewritePaths(d.body,rep)
   if(d.roots)d.roots=d.roots.map(rep)
   if(d.versions)d.versions=d.versions.map(v=>({...v,path:rep(v.path)}))
   if(d.final)d.final=rep(d.final)

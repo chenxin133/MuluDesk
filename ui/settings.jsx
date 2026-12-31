@@ -2,13 +2,15 @@ import React,{useEffect,useState} from 'react'
 import {useApp,useLoad,time,label,Blank,Loader,Msg,Btn,Badge,PageTitle,Modal,Icon,Tabs,Field,Check,Select,Search,cx,day,libraryConfig,CONFIG_ID,PathPicker} from './kit'
 import {Difference} from './diff-view'
 import {TrackedFiles} from './file-history'
-const fields={kind:'类型',name:'名称',body:'正文或说明',owner:'负责人',source:'来源',client:'委托单位',code:'编号',address:'地点',progress:'进度',start:'开始日期',due:'截止日期',stage:'阶段',path:'文件路径',final:'定稿',status:'状态',result:'结果',date:'日期',projects:'参与项目',roots:'关联目录',versions:'版本列表',priority:'优先级',phone:'电话',email:'邮箱',org:'单位',category:'分类',role:'职务',tags:'标签',steps:'检查步骤',done:'完成',geometry:'空间范围',time:'时间',place:'位置'}
+const fields={icon:'图标',color:'颜色',cover:'封面',favorite:'收藏',numbered:'标题编号',paths:'附件路径',parent:'上级',kind:'类型',name:'名称',body:'正文或说明',owner:'负责人',source:'来源',client:'委托单位',code:'编号',address:'地点',progress:'进度',start:'开始日期',due:'截止日期',stage:'阶段',path:'文件路径',final:'定稿',status:'状态',result:'结果',date:'日期',projects:'参与项目',roots:'关联目录',versions:'版本列表',priority:'优先级',phone:'电话',email:'邮箱',org:'单位',category:'分类',role:'职务',tags:'标签',steps:'检查步骤',done:'完成',geometry:'空间范围',time:'时间',place:'位置'}
 function describe(data){
   if(!data)return '此版本已移除记录'
-  return Object.entries(data).filter(([k,v])=>!k.startsWith('_')&&k!=='id'&&v!==''&&v!=null).map(([k,v])=>(fields[k]||k)+'　'+(k==='kind'?(label[v]||v):typeof v==='object'?JSON.stringify(v,null,2):String(v))).join('\n')
+  return Object.entries(data).filter(([k,v])=>!k.startsWith('_')&&k!=='id'&&k!=='checkpoint'&&v!==''&&v!=null).map(([k,v])=>(fields[k]||k)+'　'+(k==='kind'?(label[v]||v):typeof v==='object'?JSON.stringify(v,null,2):String(v))).join('\n')
 }
 export function History({id}){
-  const {call,commit,close,db,busy,ask}=useApp()
+  const {call,commit,close,db,busy,ask,prompt,save}=useApp()
+  const labels=db.rows.filter(r=>r.kind==='template'&&r.usage==='mark'&&r.target===id)
+  const mark=v=>labels.find(t=>t.rev===v.rev)
   const {data:d,loading,error}=useLoad(()=>call('history',{id}),[id,db.stamp])
   const [index,choose]=useState(0),[diff,compare]=useState(true),[base,pickBase]=useState('')
   const v=d?.versions[index],latest=d?.versions.find(v=>v.data),blocked=['fileAction','delivery'].includes(latest?.data?.kind)
@@ -21,13 +23,14 @@ export function History({id}){
   }
   return <Modal title={'修订历史 · '+(latest?.data?.name||'记录')} width={960} footer={<>
     <Check value={diff} onChange={compare}>对比修订</Check>
+    {v?.data?.kind==='note'&&<Btn small icon="Bookmark" onClick={()=>prompt({title:'命名此版本',initial:mark(v)?.name||'',onDone:name=>save({id:crypto.randomUUID(),kind:'template',usage:'mark',target:id,rev:v.rev,...mark(v),name},'命名知识页版本')})}>命名此版本</Btn>}
     {diff&&earlier&&<Select aria-label="对照记录" value={earlier.rev} onChange={pickBase} options={d.versions.filter(r=>r!==v).map(r=>[r.rev,side(r).label])}/>}<span className="grow"/><Btn onClick={close}>关闭</Btn>
     <Btn kind="primary" disabled={busy||!v?.data||d?.heads.length!==1||d.heads[0]===v.rev||blocked} onClick={restore}>恢复这版记录</Btn>
   </>}>
     {loading?<Loader/>:error?<Msg tone="warning">{error}</Msg>:!v?<Blank title="找不到历史记录"/>:<div className="flow">
       <Msg>此处恢复木录记录。要找回 Word、Excel 等原件，请打开「文件历史」。</Msg>
       <div className="history-layout"><div className="history-list">{d.versions.map((entry,i)=><button type="button" className={cx('revision',i===index&&'selected')} key={entry.rev} onClick={()=>{choose(i);pickBase('')}}>
-        <b>{entry.label}</b><small>{time(entry.at,true)} · {entry.device}</small>{d.heads.includes(entry.rev)&&<Badge tone="green">当前</Badge>}
+        <b>{mark(entry)?.name||entry.label}</b><small>{time(entry.at,true)} · {entry.device}</small>{d.heads.includes(entry.rev)&&<Badge tone="green">当前</Badge>}
       </button>)}</div>
       <div className="history-content">{diff&&earlier?<Difference key={earlier.rev+v.rev} left={side(earlier)} right={side(v)} name={(latest?.data?.name||'记录')+'_修订差异'} description="比较记录字段和正文。"/>:<pre className="plain">{describe(v.data)}</pre>}</div></div>
     </div>}
