@@ -11,6 +11,17 @@ const {createCanvas}=require('@napi-rs/canvas')
   const button=(name,root=page)=>root.getByRole('button',{name,exact:true}).first().click()
   const row=name=>page.locator('.kn-leaf-name').filter({hasText:name}).first()
   const input=()=>page.locator('.kn-text')
+  const checkImmersive=async()=>{
+    await page.getByTitle('沉浸式写作').click()
+    const editor=page.locator('.kn-editor.immersive')
+    await editor.waitFor()
+    for(const control of [editor,editor.locator('footer'),editor.getByRole('button',{name:'保存',exact:true})]){
+      assert.ok(await control.evaluate(node=>{
+        const {left,top,right,bottom}=node.getBoundingClientRect()
+        return left>=-1&&top>=-1&&right<=innerWidth+1&&bottom<=innerHeight+1
+      }), '沉浸写作窗口和保存按钮必须完整可见')
+    }
+  }
   const choose=async list=>app.evaluate(({dialog},filePaths)=>{
     dialog.showOpenDialog=async()=>({canceled:false,filePaths})
     dialog.showMessageBox=async()=>({response:0})
@@ -108,7 +119,7 @@ const {createCanvas}=require('@napi-rs/canvas')
     await dialog().getByPlaceholder('查找',{exact:true}).fill('有效样点')
     await dialog().getByPlaceholder('替换为').fill('已确认样点')
     await button('全部替换')
-    await page.getByTitle('沉浸式写作').click();await shot('knowledge-focus')
+    await checkImmersive();await shot('knowledge-focus')
     await button('命名版本')
     await dialog().locator('input').fill('复核稿')
     await button('确定',dialog())
@@ -150,6 +161,8 @@ const {createCanvas}=require('@napi-rs/canvas')
     await shot('knowledge-narrow')
     await button('编辑',page.locator('.kn-bar'))
     await shot('knowledge-edit-narrow')
+    await checkImmersive()
+    await page.getByTitle('退出沉浸').click()
     for(const selector of ['.kn-layout','.kn-reader','.kn-editor','.kn-edit-wrap'])assert.ok(await page.locator(selector).evaluate(e=>e.scrollWidth<=e.clientWidth+1),selector)
     assert.deepEqual(issues,[])
     console.log('OK Obsidian 目录、链接与附件、Markdown 导入及深色小窗')
